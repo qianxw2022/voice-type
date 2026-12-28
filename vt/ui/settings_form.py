@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from .. import paths
 from ..config import Config
+from ..i18n import tr
 
 
 class SettingsForm(QWidget):
@@ -81,8 +82,8 @@ class SettingsForm(QWidget):
         self.asr_combo = QComboBox()
         self.asr_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         for _name, _disp in paths.list_asr_models():
-            self.asr_combo.addItem(_disp, _name)
-            self.asr_combo.setItemData(self.asr_combo.count() - 1, _disp, Qt.ToolTipRole)
+            self.asr_combo.addItem(tr(_disp), _name)
+            self.asr_combo.setItemData(self.asr_combo.count() - 1, tr(_disp), Qt.ToolTipRole)
         self.acc_combo = QComboBox()
         self.acc_combo.addItem("快速（int8）", False)
         self.acc_combo.addItem("准确（fp32）", True)
