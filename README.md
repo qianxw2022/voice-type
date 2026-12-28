@@ -96,7 +96,9 @@ Speak once, and text appears in the remote window — no mic needed on PC B.
 VoiceType is free and open source, made by an independent developer. If it saves you time and you'd
 like to support its continued development, please consider a small donation:
 
-**[ Sponsor via GitHub Sponsors ]**
+**PayPal:** [paypal.me/qian564](https://paypal.me/qian564)
+
+**USDT (TRC20):** *(address coming soon — set up a wallet if you prefer crypto)*
 
 Every contribution — however small — directly supports maintenance, new languages, and a
 code-signing certificate so Windows stops warning about unsigned builds. Thank you!
