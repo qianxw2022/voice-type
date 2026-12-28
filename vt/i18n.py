@@ -1,0 +1,93 @@
+# -*- coding: utf-8 -*-
+"""轻量中英双语：tr() 按 Windows 显示语言返回中/英文案。
+
+国际版（2026-12-28）：系统为英文时界面自动英文；系统为中文时界面中文（默认）。
+海外用户（英文系统）自动英文，中文用户不受影响；无需设置项。
+后续如需强制语言，可 set_language("zh"/"en")。
+"""
+import ctypes
+
+_lang = None  # None=跟随系统；"zh"/"en"=强制
+
+
+def _sys_is_english():
+    """Windows 主显示语言是否为英文（主语言 ID == LANG_ENGLISH(0x09)）。"""
+    try:
+        langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+        return (langid & 0x3FF) == 0x09
+    except Exception:
+        return False
+
+
+def set_language(lang):
+    global _lang
+    _lang = lang
+
+
+def language():
+    if _lang:
+        return _lang
+    return "en" if _sys_is_english() else "zh"
+
+
+# 中文 -> 英文（未命中则原样返回；仅覆盖用户可见文案，注释/日志不动）
+EN = {
+    # ---- 模型显示名（paths.ASR_MODELS / model_manager.REGISTRY title）----
+    "中文 · 快速版（14M，2023）": "Chinese · Fast (14M, 2023)",
+    "中文 · 准确版（2025）": "Chinese · Accurate (2025)",
+    "中英双语 · 高识别率（2026 流式）": "Chinese-English · Bilingual (2026)",
+    "English · Streaming (2023)": "English · Streaming (2023)",
+    "语音识别 · 中文快速版（14M）": "Speech · Chinese Fast (14M)",
+    "语音识别 · 中文准确版（2025）": "Speech · Chinese Accurate (2025)",
+    "语音识别 · 中英双语（2026 流式）": "Speech · Chinese-English (2026 streaming)",
+    "语音识别 · 英文流式（2023）": "Speech · English Streaming (2023)",
+
+    # ---- 设置页：音源/开关 ----
+    "语音播报": "Voice feedback",
+    "本机mic": "PC mic",
+    "网络": "Network",
+    "ESP32麦": "ESP32 mic",
+    "声纹识别": "Voiceprint",
+    "字幕": "Subtitles",
+    "中英混合": "Chinese+English",
+
+    # ---- 设置页：模型 ----
+    "模型": "Model",
+    "语音识别模型：": "Speech model:",
+    "精度：": "Precision:",
+    "快速（int8）": "Fast (int8)",
+    "准确（fp32）": "Accurate (fp32)",
+    "语义指令（发送/删除/换行/回车/空格/取消）": "Semantic commands (send/delete/newline/enter/space/cancel)",
+    "自动标点（自动添加逗号/句号/空格）": "Auto punctuation (commas/periods/spaces)",
+
+    # ---- 设置页：白名单 ----
+    "同音字白名单": "Homophone whitelist",
+    "同音字纠错（识别出同音字时优先用白名单里的写法）": "Homophone correction (prefer whitelist spelling)",
+    "声调一致（只有声调也相同才替换，更保守）": "Same tone only (more conservative)",
+    "管理白名单…": "Manage whitelist…",
+
+    # ---- 设置页：快捷键与唤醒 ----
+    "快捷键与唤醒": "Hotkeys & wake word",
+    "激活快捷键（可多个）：": "Activation hotkeys (multiple):",
+    "唤醒词：": "Wake word:",
+    "启用语音唤醒": "Enable voice wake",
+    "语音结束后延时：": "Tail silence (s):",
+    "如 F2,F3,F4（多个用逗号或空格分隔）": "e.g. F2,F3,F4 (comma/space separated)",
+    "任选一个或自己输入一个唤醒词": "Pick one or type your own wake word",
+
+    # ---- 设置页：其他 ----
+    "其他设置": "Other",
+    "听写结束自动回车": "Press Enter after dictation",
+    "流式输出": "Live output",
+    "开机启动": "Start with Windows",
+    " 秒": " s",
+    "已注册声纹": "Voiceprint registered",
+    "未注册声纹（请到 文件→声纹注册）": "Voiceprint not registered (File → Voiceprint register)",
+}
+
+
+def tr(text):
+    """按当前语言返回文案；英文系统用英文，否则中文。"""
+    if language() == "en":
+        return EN.get(text, text)
+    return text
