@@ -105,6 +105,17 @@ EN = {
     "关闭": "Close",
     "二维码": "QR code",
     "二维码失败": "QR failed",
+
+    # ---- 首次使用下载模型弹窗 ----
+    "首次使用 · 下载语音模型": "First run · Download speech model",
+    "<b>首次使用需要下载语音模型</b>": "<b>First run: download speech model</b>",
+    "复制地址": "Copy address",
+    "跳过（降级运行）": "Skip (degraded)",
+    "开始下载": "Start download",
+    "取消下载": "Cancel download",
+    "正在连接模型服务器…": "Connecting to model server…",
+    "正在取消…": "Cancelling…",
+    "下载未完成": "Download incomplete",
 }
 
 
