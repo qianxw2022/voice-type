@@ -83,6 +83,28 @@ EN = {
     " 秒": " s",
     "已注册声纹": "Voiceprint registered",
     "未注册声纹（请到 文件→声纹注册）": "Voiceprint not registered (File → Voiceprint register)",
+
+    # ---- 主窗口：标题/菜单/按钮 ----
+    "VT·语音输入法": "VT·Voice Input",
+    "文件": "File",
+    "帮助": "Help",
+    "退出": "Exit",
+    "隐藏界面": "Hide window",
+    "手机端安装": "Phone install",
+    "手机扫码安装": "Install via QR code",
+    "手机连接": "Phone connect",
+    "ESP32连接设置": "ESP32 settings",
+    "声纹注册": "Voiceprint register",
+    "字幕设置": "Subtitle settings",
+    "同音字白名单": "Homophone whitelist",
+    "开机检查新版本": "Check for updates on start",
+    "强制更新": "Force update",
+    "使用手册": "User manual",
+    "关于": "About",
+    "复制下载地址": "Copy download link",
+    "关闭": "Close",
+    "二维码": "QR code",
+    "二维码失败": "QR failed",
 }
 
 
