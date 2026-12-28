@@ -199,7 +199,7 @@ class SettingsForm(QWidget):
             self.vp_chk.setChecked(c.voiceprint_enabled)
             self.sub_chk.setChecked(c.subtitle_enabled)
             self.bilingual_chk.setChecked(c.bilingual)
-            _cur = c.asr_model or paths.ASR_DEFAULT_MODEL
+            _cur = c.asr_model or paths.default_asr_model()
             _idx = self.asr_combo.findData(_cur)
             if _idx >= 0:
                 self.asr_combo.setCurrentIndex(_idx)
@@ -279,7 +279,7 @@ class SettingsForm(QWidget):
         from dataclasses import asdict
         c = self.cfg
         old = asdict(c)          # 赋值前快照，用于判断"是否真有变化"
-        old_model = c.asr_model or paths.ASR_DEFAULT_MODEL
+        old_model = c.asr_model or paths.default_asr_model()
         old_acc = c.asr_accurate
         old_bilingual = c.bilingual
         old_hotkey = tuple(k.lower() for k in (getattr(c, "hotkey_toggles", None) or [c.hotkey_toggle]))
