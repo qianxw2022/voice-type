@@ -31,6 +31,7 @@
   .hero p.sub{margin:0 auto 26px;max-width:700px;color:var(--muted);font-size:16px}
   .tags{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:8px}
   .tag{font-size:13px;color:#c3cfe8;border:1px solid var(--line);background:var(--card);padding:4px 12px;border-radius:999px}
+  .tag.speed{background:linear-gradient(135deg,#ffb347,#ff8c42);color:#fff;font-weight:700;border-color:transparent;box-shadow:0 2px 10px rgba(255,140,66,.45);font-size:14px}
   section{padding:44px 0}
   h2{font-size:22px;margin:0 0 6px;display:flex;align-items:center;gap:10px}
   h2::before{content:"";width:4px;height:20px;border-radius:2px;background:linear-gradient(180deg,var(--brand),var(--brand2))}
@@ -113,15 +114,16 @@
 
 <div class="hero">
   <div class="wrap">
-    <img src="icon-v2.png" alt="VoiceType" class="hero-icon">
+    <img src="icon-scooter.png" alt="VoiceType - keyboard scooter, speed" class="hero-icon">
     <h1 data-en="Turn speech into text<br><em>entirely on your PC</em>" data-zh="把说话变成文字<br><em>全都在你的电脑上完成</em>">Turn speech into text<br><em>entirely on your PC</em></h1>
-    <p class="sub" data-en="VoiceType is a free &amp; open-source voice input method for Windows. Hold a hotkey and speak — your words are recognized <strong>locally</strong> and typed into whatever window has focus. No cloud, no account, no audio ever leaves your machine."
-       data-zh="VoiceType 是一款免费开源的 Windows 语音输入法。按住热键说话——你的话会在<strong>本地</strong>被识别，并输入到当前聚焦的窗口。无云端、无账号、音频绝不离开你的电脑。">
+    <p class="sub" data-en="VoiceType is a free &amp; open-source voice input method for Windows. Hold a hotkey and speak — your words are recognized <strong>locally</strong> and typed into whatever window has focus. No cloud, no account, no audio ever leaves your machine. <strong>Speaking is 10x+ faster than typing.</strong>"
+       data-zh="VoiceType 是一款免费开源的 Windows 语音输入法。按住热键说话——你的话会在<strong>本地</strong>被识别，并输入到当前聚焦的窗口。无云端、无账号、音频绝不离开你的电脑。<strong>说话比打字快十倍以上</strong>。">
       VoiceType is a free &amp; open-source voice input method for Windows. Hold a hotkey and speak —
       your words are recognized <strong>locally</strong> and typed into whatever window has focus.
-      No cloud, no account, no audio ever leaves your machine.
+      No cloud, no account, no audio ever leaves your machine. <strong>Speaking is 10x+ faster than typing.</strong>
     </p>
     <div class="tags">
+      <span class="tag speed" data-en="⚡ 10x+ faster than typing" data-zh="⚡ 比打字快 10 倍以上">⚡ 10x+ faster than typing</span>
       <span class="tag" data-en="100% offline" data-zh="100% 离线">100% offline</span>
       <span class="tag" data-en="No cloud" data-zh="无云端">No cloud</span>
       <span class="tag" data-en="No account" data-zh="无账号">No account</span>
