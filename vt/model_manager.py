@@ -145,7 +145,7 @@ def required_specs(cfg):
     if getattr(cfg, "bilingual", False):
         keys.append(paths.ASR_BILINGUAL_MODEL)
     else:
-        keys.append(cfg.asr_model or paths.ASR_DEFAULT_MODEL)
+        keys.append(cfg.asr_model or paths.default_asr_model())
     if getattr(cfg, "punct_enabled", False):
         keys.append(paths.PUNCT_MODEL_DIR)
     if getattr(cfg, "semantic_enabled", False):
