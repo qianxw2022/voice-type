@@ -139,6 +139,17 @@ ASR_ENGLISH_MODEL = "sherpa-onnx-streaming-zipformer-en-2023-02-21"
 ASR_TOKENS = "tokens.txt"
 
 
+def default_asr_model():
+    """默认模型：英文系统自动用英文流式模型，否则用中文准确版（国际版 2026-12-28）。"""
+    try:
+        from .i18n import language
+        if language() == "en":
+            return ASR_ENGLISH_MODEL
+    except Exception:
+        pass
+    return ASR_DEFAULT_MODEL
+
+
 def list_asr_models():
     """返回 [(目录名, 显示名)]，只列出 models/ 下实际存在的模型。"""
     out = []
@@ -179,7 +190,7 @@ def asr_paths(model_name=None, accurate=None, bilingual=False):
     if bilingual:
         name = ASR_BILINGUAL_MODEL
     else:
-        name = model_name or ASR_DEFAULT_MODEL
+        name = model_name or default_asr_model()
     d = MODELS_DIR / name
     if not d.is_dir():
         # 回退：第一个存在的模型
