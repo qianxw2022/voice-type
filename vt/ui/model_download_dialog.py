@@ -1,0 +1,234 @@
+# -*- coding: utf-8 -*-
+"""首次使用：模型下载对话框。
+
+流程：main.py 在 engine.start() 之前调用 ensure_models(cfg)。
+  1. 按配置算出缺失模型；没有缺失直接返回 True。
+  2. 弹窗列出缺失模型 + 预计大小，用户点「开始下载」才联网。
+  3. 后台线程下载（可取消），进度条显示总进度。
+  4. 成功后返回 True 继续启动；失败可重试。
+"""
+import threading
+
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtWidgets import (
+    QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
+    QMessageBox, QProgressBar, QPushButton, QVBoxLayout,
+)
+
+from .. import model_manager, paths
+
+
+class _DownloadWorker(QThread):
+    progress = Signal(int, int, str)   # done, total, label
+    done = Signal(bool, str)           # ok, message
+
+    def __init__(self, specs, base_url, parent=None):
+        super().__init__(parent)
+        self._specs = list(specs)
+        self._base_url = base_url
+        self._cancel = threading.Event()
+
+    def cancel(self):
+        self._cancel.set()
+
+    def run(self):
+        try:
+            model_manager.download_and_install(
+                self._specs, self._base_url,
+                on_progress=lambda d, t, l: self.progress.emit(d, t, l),
+                cancel=self._cancel,
+            )
+            self.done.emit(True, "")
+        except model_manager.Cancelled:
+            self.done.emit(False, "已取消下载")
+        except Exception as e:
+            self.done.emit(False, str(e))
+
+
+class ModelDownloadDialog(QDialog):
+    def __init__(self, specs, base_url, parent=None, allow_skip=False, manifest=None):
+        super().__init__(parent)
+        self._specs = list(specs)
+        self._base_url = base_url
+        self._allow_skip = allow_skip
+        self._worker = None
+        self._downloading = False
+        # 模型清单（用于显示每个模型的原始下载地址）；取不到则回退 key.zip
+        self._entries = (manifest or {}).get("models") or {}
+
+        self.setWindowTitle("首次使用 · 下载语音模型")
+        self.setModal(True)
+        self.setMinimumWidth(580)
+
+        root = QVBoxLayout(self)
+
+        title = QLabel("<b>首次使用需要下载语音模型</b>")
+        title.setStyleSheet("font-size:16px;")
+        root.addWidget(title)
+
+        mb = model_manager.total_mb(self._specs)
+        desc = QLabel(
+            "安装包只包含程序，大模型需要单独下载。<br>"
+            f"本次将下载以下 {len(self._specs)} 个模型（约 <b>{mb} MB</b>），"
+            "保存到程序目录的 <code>models/</code> 下，<br>"
+            "下载完成后启动不再需要联网。<br>"
+            "每个模型下方给出了<b>原始下载地址</b>，也可复制后用浏览器手动下载。"
+        )
+        desc.setWordWrap(True)
+        root.addWidget(desc)
+
+        # 每个模型一张卡片：标题 + 原始下载地址（可选中/复制）
+        base = base_url.rstrip("/")
+        for s in self._specs:
+            fname = self._entries.get(s.key, {}).get("file") or f"{s.key}.zip"
+            url = f"{base}/{fname}"
+            box = QFrame()
+            box.setFrameShape(QFrame.StyledPanel)
+            vb = QVBoxLayout(box)
+            vb.setContentsMargins(10, 8, 10, 8)
+            title = QLabel(f"{s.title}    约 {s.approx_mb} MB" +
+                           (f"    （{s.note}）" if s.note else ""))
+            title.setStyleSheet("font-weight:bold;")
+            vb.addWidget(title)
+            urlrow = QHBoxLayout()
+            url_lab = QLabel(url)
+            url_lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            url_lab.setStyleSheet("color:#2874a6;")
+            url_lab.setToolTip("模型原始下载地址：可选中复制，也可复制到浏览器手动下载")
+            copy_btn = QPushButton("复制地址")
+            copy_btn.setFixedWidth(80)
+            copy_btn.clicked.connect(lambda _=False, u=url: QApplication.clipboard().setText(u))
+            urlrow.addWidget(url_lab, 1)
+            urlrow.addWidget(copy_btn)
+            vb.addLayout(urlrow)
+            root.addWidget(box)
+        root.addStretch(1)
+
+        self.status = QLabel(f"保存位置：{paths.MODELS_DIR}")
+        self.status.setWordWrap(True)
+        self.status.setStyleSheet("color:#666;")
+        root.addWidget(self.status)
+
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1000)
+        self.bar.setValue(0)
+        self.bar.setVisible(False)
+        root.addWidget(self.bar)
+
+        btns = QHBoxLayout()
+        btns.addStretch(1)
+        self.skip_btn = QPushButton("跳过（降级运行）" if allow_skip else "退出")
+        self.start_btn = QPushButton("开始下载")
+        self.start_btn.setDefault(True)
+        btns.addWidget(self.skip_btn)
+        btns.addWidget(self.start_btn)
+        root.addLayout(btns)
+
+        self.start_btn.clicked.connect(self._start)
+        self.skip_btn.clicked.connect(self._skip)
+
+        # 磁盘空间提醒
+        need = int(mb * 1.15) + 50
+        free = model_manager.free_space_mb(paths.MODELS_DIR)
+        if free >= 0 and free < need:
+            self.status.setText(
+                f"⚠ 磁盘剩余空间可能不足：需要约 {need} MB，剩余 {free} MB。\n"
+                f"保存位置：{paths.MODELS_DIR}")
+            self.status.setStyleSheet("color:#c0392b;")
+
+    # ------------------------------------------------------------ 交互
+    def _start(self):
+        if self._downloading:
+            return
+        self._downloading = True
+        self.start_btn.setEnabled(False)
+        self.skip_btn.setText("取消下载")
+        self.bar.setVisible(True)
+        self.bar.setValue(0)
+        self.status.setStyleSheet("color:#666;")
+        self.status.setText("正在连接模型服务器…")
+
+        self._worker = _DownloadWorker(self._specs, self._base_url, self)
+        self._worker.progress.connect(self._on_progress)
+        self._worker.done.connect(self._on_done)
+        self._worker.start()
+
+    def _skip(self):
+        if self._downloading and self._worker is not None:
+            self._worker.cancel()
+            self.status.setText("正在取消…")
+            return
+        self.reject()
+
+    def _on_progress(self, done, total, label):
+        if total > 0:
+            self.bar.setValue(min(1000, int(done * 1000 / total)))
+            self.status.setText(
+                f"{label}    {done / 1048576:.1f} / {total / 1048576:.1f} MB")
+        else:
+            self.status.setText(label)
+
+    def _on_done(self, ok, msg):
+        self._downloading = False
+        if ok:
+            self.accept()
+            return
+        self.bar.setVisible(False)
+        self.start_btn.setEnabled(True)
+        self.skip_btn.setText("跳过（降级运行）" if self._allow_skip else "退出")
+        self.status.setText("下载未完成")
+        QMessageBox.warning(self, "下载失败", msg or "未知错误")
+
+    def closeEvent(self, ev):
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
+            self._worker.wait(5000)
+        super().closeEvent(ev)
+
+
+def ensure_models(cfg, parent=None):
+    """确保当前配置需要的模型都在。返回 False 表示无法继续启动。"""
+    try:
+        model_manager.cleanup_partials()
+    except Exception:
+        pass
+
+    missing = model_manager.missing_specs(cfg)
+    if not missing:
+        return True
+
+    base_url = model_manager.resolve_base_url(cfg)
+    if not base_url:
+        QMessageBox.critical(
+            parent, "缺少语音模型",
+            "当前配置需要的语音模型不存在，且未配置模型下载地址。\n\n"
+            f"请把模型手动放到：\n{paths.MODELS_DIR}\n\n"
+            "或配置模型服务器地址后重新启动（任选其一）：\n"
+            "  1. vt_config.json 里填 models_base_url\n"
+            f"  2. 在程序目录新建 models_url.txt，内容为服务器地址\n"
+            "  3. 设置环境变量 VT_MODELS_URL")
+        return False
+
+    # 预取模型清单：用于显示每个模型的原始下载地址（取不到则回退 key.zip）
+    manifest = None
+    try:
+        manifest = model_manager.fetch_manifest(base_url)
+    except Exception:
+        manifest = None
+
+    essential_missing = [s for s in missing if s.essential]
+    dlg = ModelDownloadDialog(missing, base_url, parent,
+                              allow_skip=not essential_missing,
+                              manifest=manifest)
+    if dlg.exec() == QDialog.Accepted:
+        still = [s for s in model_manager.missing_specs(cfg) if s.essential]
+        if still:
+            QMessageBox.critical(
+                parent, "模型仍不完整",
+                "语音识别模型仍然缺失，程序无法启动：\n" +
+                "\n".join(s.title for s in still))
+            return False
+        return True
+
+    # 用户取消/关闭：ASR 缺失则无法运行；仅可选模型缺失则降级继续
+    return not essential_missing
