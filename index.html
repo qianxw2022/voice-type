@@ -87,6 +87,7 @@
   .to-top{display:flex;align-items:center;gap:5px;margin:18px auto 0;width:fit-content;font-size:12.5px;color:var(--muted);text-decoration:none;border:1px solid var(--line);padding:5px 14px;border-radius:999px;background:var(--card);transition:color .15s,border-color .15s}
   .to-top:hover{color:var(--text);border-color:var(--brand);text-decoration:none}
 </style>
+  <link rel="preload" as="image" href="icon-scooter.webp" type="image/webp">
 </head>
 <body>
 <div id="top"></div>
@@ -114,7 +115,10 @@
 
 <div class="hero">
   <div class="wrap">
-    <img src="icon-scooter.png" alt="VoiceType - keyboard scooter, speed" class="hero-icon">
+    <picture>
+      <source srcset="icon-scooter.webp" type="image/webp">
+      <img src="icon-scooter.png" alt="VoiceType - keyboard scooter, speed" class="hero-icon" fetchpriority="high" loading="eager" decoding="async">
+    </picture>
     <h1 data-en="Turn speech into text<br><em>entirely on your PC</em>" data-zh="把说话变成文字<br><em>全都在你的电脑上完成</em>">Turn speech into text<br><em>entirely on your PC</em></h1>
     <p class="sub" data-en="VoiceType is a free &amp; open-source voice input method for Windows. Hold a hotkey and speak — your words are recognized <strong>locally</strong> and typed into whatever window has focus. No cloud, no account, no audio ever leaves your machine. <strong>Speaking is 10x+ faster than typing.</strong>"
        data-zh="VoiceType 是一款免费开源的 Windows 语音输入法。按住热键说话——你的话会在<strong>本地</strong>被识别，并输入到当前聚焦的窗口。无云端、无账号、音频绝不离开你的电脑。<strong>说话比打字快十倍以上</strong>。">
