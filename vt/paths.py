@@ -123,6 +123,8 @@ ASR_MODELS = [
      "中文 · 准确版（2025）"),
     ("sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05",
      "中英双语 · 高识别率（2026 流式）"),
+    ("sherpa-onnx-streaming-zipformer-en-2023-02-21",
+     "English · Streaming (2023)"),
 ]
 # 默认模型：准确优先（大模型 zh-int8-2025）
 ASR_DEFAULT_MODEL = "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30"
@@ -130,6 +132,9 @@ ASR_DEFAULT_MODEL = "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30"
 # x-asr-960ms-streaming 2026-06-05：官方最新流式双语模型（2026年，替换旧的 2023-02-20 版，识别率更高）
 # 注意：必须用 960ms-streaming 流式版；同名的 2026-06-03 标准版是非流式模型，sherpa-onnx 无法流式加载
 ASR_BILINGUAL_MODEL = "sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05"
+
+# 英文流式模型（国际版：英语识别；zh 模型识别不了英文，en 模型识别英文）
+ASR_ENGLISH_MODEL = "sherpa-onnx-streaming-zipformer-en-2023-02-21"
 
 ASR_TOKENS = "tokens.txt"
 
