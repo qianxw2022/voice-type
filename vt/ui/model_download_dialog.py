@@ -56,13 +56,13 @@ class ModelDownloadDialog(QDialog):
         # 模型清单（用于显示每个模型的原始下载地址）；取不到则回退 key.zip
         self._entries = (manifest or {}).get("models") or {}
 
-        self.setWindowTitle("首次使用 · 下载语音模型")
+        self.setWindowTitle(tr("首次使用 · 下载语音模型"))
         self.setModal(True)
         self.setMinimumWidth(580)
 
         root = QVBoxLayout(self)
 
-        title = QLabel("<b>首次使用需要下载语音模型</b>")
+        title = QLabel(tr("<b>首次使用需要下载语音模型</b>"))
         title.setStyleSheet("font-size:16px;")
         root.addWidget(title)
 
@@ -95,7 +95,7 @@ class ModelDownloadDialog(QDialog):
             url_lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
             url_lab.setStyleSheet("color:#2874a6;")
             url_lab.setToolTip("模型原始下载地址：可选中复制，也可复制到浏览器手动下载")
-            copy_btn = QPushButton("复制地址")
+            copy_btn = QPushButton(tr("复制地址"))
             copy_btn.setFixedWidth(80)
             copy_btn.clicked.connect(lambda _=False, u=url: QApplication.clipboard().setText(u))
             urlrow.addWidget(url_lab, 1)
@@ -117,8 +117,8 @@ class ModelDownloadDialog(QDialog):
 
         btns = QHBoxLayout()
         btns.addStretch(1)
-        self.skip_btn = QPushButton("跳过（降级运行）" if allow_skip else "退出")
-        self.start_btn = QPushButton("开始下载")
+        self.skip_btn = QPushButton(tr("跳过（降级运行）") if allow_skip else "退出")
+        self.start_btn = QPushButton(tr("开始下载"))
         self.start_btn.setDefault(True)
         btns.addWidget(self.skip_btn)
         btns.addWidget(self.start_btn)
@@ -142,11 +142,11 @@ class ModelDownloadDialog(QDialog):
             return
         self._downloading = True
         self.start_btn.setEnabled(False)
-        self.skip_btn.setText("取消下载")
+        self.skip_btn.setText(tr("取消下载"))
         self.bar.setVisible(True)
         self.bar.setValue(0)
         self.status.setStyleSheet("color:#666;")
-        self.status.setText("正在连接模型服务器…")
+        self.status.setText(tr("正在连接模型服务器…"))
 
         self._worker = _DownloadWorker(self._specs, self._base_url, self)
         self._worker.progress.connect(self._on_progress)
@@ -156,7 +156,7 @@ class ModelDownloadDialog(QDialog):
     def _skip(self):
         if self._downloading and self._worker is not None:
             self._worker.cancel()
-            self.status.setText("正在取消…")
+            self.status.setText(tr("正在取消…"))
             return
         self.reject()
 
@@ -175,8 +175,8 @@ class ModelDownloadDialog(QDialog):
             return
         self.bar.setVisible(False)
         self.start_btn.setEnabled(True)
-        self.skip_btn.setText("跳过（降级运行）" if self._allow_skip else "退出")
-        self.status.setText("下载未完成")
+        self.skip_btn.setText(tr("跳过（降级运行）") if self._allow_skip else "退出")
+        self.status.setText(tr("下载未完成"))
         QMessageBox.warning(self, "下载失败", msg or "未知错误")
 
     def closeEvent(self, ev):
