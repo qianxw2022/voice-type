@@ -14,7 +14,9 @@ from PySide6.QtWidgets import (
 
 from .. import paths, qr, server
 from ..config import Config
+from ..http_server import PHONE_APK_OSS_URL
 from ..version import APP_VERSION
+from ..i18n import tr
 from .settings_form import SettingsForm
 
 
@@ -23,7 +25,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.cfg = cfg
         self.engine = engine
-        self.setWindowTitle(f"VT·语音输入法  {APP_VERSION}")
+        self.setWindowTitle(tr("VT·语音输入法") + "  " + APP_VERSION)
         self.setMinimumSize(460, 520)
         self._build_ui()
         self._build_menu()
@@ -44,13 +46,13 @@ class MainWindow(QMainWindow):
         # 设置项改动即自动保存，不再需要点保存按钮（2026-11-23 起）
         # 「强制更新」2026-12-05 从本排删除，移至「文件」菜单（用户要求）。
         btn_row = QHBoxLayout()
-        exit_btn = QPushButton("退出")
+        exit_btn = QPushButton(tr("退出"))
         exit_btn.setMinimumHeight(36)
         exit_btn.clicked.connect(self._exit_app)
-        hide_btn = QPushButton("隐藏界面")
+        hide_btn = QPushButton(tr("隐藏界面"))
         hide_btn.setMinimumHeight(36)
         hide_btn.clicked.connect(self._hide_interface)
-        phone_btn = QPushButton("手机端安装")
+        phone_btn = QPushButton(tr("手机端安装"))
         phone_btn.setMinimumHeight(36)
         phone_btn.clicked.connect(self._show_phone_install)
         btn_row.addStretch(1)                      # 中间弹性 → 两端对齐，并与其他按钮分开
@@ -70,24 +72,24 @@ class MainWindow(QMainWindow):
                 # 升级/下载失败时恢复菜单项，允许重试（成功则程序随即退出，无需恢复）
                 if "失败" in s:
                     self.force_action.setEnabled(True)
-                    self.force_action.setText("强制更新")
+                    self.force_action.setText(tr("强制更新"))
                 else:
                     self.force_action.setText(s if len(s) < 12 else s[:9] + "…")
             self._force_updater.state_changed.connect(_on_force_state)
             self._force_updater.progress.connect(
-                lambda p: self.force_action.setText("下载中…%d%%" % p))
+                lambda p: self.force_action.setText(tr("下载中…%d%%") % p))
         self.force_action.setEnabled(False)
-        self.force_action.setText("检查更新中…")
+        self.force_action.setText(tr("检查更新中…"))
         self._force_updater.force_update()
 
     def _on_force_result(self, is_new, latest, current):
         """强制更新结果：开始重装→后台下载安装（程序将退出重启）；失败→恢复菜单项。"""
         if is_new:
             v = latest or current
-            self.force_action.setText("正在重装 v%s…" % v if v else "正在重装…")
+            self.force_action.setText(tr("正在重装 v%s…") % v if v else "正在重装…")
             return
         self.force_action.setEnabled(True)
-        self.force_action.setText("强制更新")
+        self.force_action.setText(tr("强制更新"))
         QMessageBox.information(self, "强制更新失败",
                                 "未能获取版本信息，未执行重装。请检查网络后重试。")
 
@@ -194,27 +196,27 @@ class MainWindow(QMainWindow):
     def _build_menu(self):
         menubar = self.menuBar()
 
-        file_menu = menubar.addMenu("文件")
-        a_conn = QAction("手机扫码安装", self)
+        file_menu = menubar.addMenu(tr("文件"))
+        a_conn = QAction(tr("手机扫码安装"), self)
         a_conn.triggered.connect(self._show_phone_install)
         file_menu.addAction(a_conn)
-        a_link = QAction("手机连接", self)
+        a_link = QAction(tr("手机连接"), self)
         a_link.triggered.connect(self._show_phone_connect)
         file_menu.addAction(a_link)
-        # ESP32 无线麦连接设置（2026-12-17 任务书：从主界面第一行移入菜单，弹设置窗口）
-        a_esp32 = QAction("ESP32连接设置", self)
-        a_esp32.triggered.connect(self._show_esp32_settings)
-        file_menu.addAction(a_esp32)
-        a_vp = QAction("声纹注册", self)
+        a_vp = QAction(tr("声纹注册"), self)
         a_vp.triggered.connect(self._show_voiceprint)
         file_menu.addAction(a_vp)
-        a_sub = QAction("字幕设置", self)
+        a_sub = QAction(tr("字幕设置"), self)
         a_sub.triggered.connect(self._show_subtitle_settings)
         file_menu.addAction(a_sub)
-        a_wl = QAction("同音字白名单", self)
+        a_wl = QAction(tr("同音字白名单"), self)
         a_wl.triggered.connect(self._show_whitelist)
         file_menu.addAction(a_wl)
-        a_autochk = QAction("开机检查新版本", self)
+        # 模型下载/管理（2026-12-29）：列出全部模型，勾选未安装的下载，解决「模型缺失只能重装」
+        a_models = QAction(tr("模型下载"), self)
+        a_models.triggered.connect(self._show_model_manager)
+        file_menu.addAction(a_models)
+        a_autochk = QAction(tr("开机检查新版本"), self)
         a_autochk.setCheckable(True)
         a_autochk.setChecked(bool(getattr(self.cfg, "auto_check_update", True)))
         a_autochk.triggered.connect(self._toggle_auto_check_update)
@@ -222,19 +224,19 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         # 强制更新（2026-12-05 从按钮行移到「文件」菜单）：强制检查→下载→安装→
         # 自动重启到最新版，忽略暂不升级记忆。状态反馈直接改菜单项文本/禁用。
-        self.force_action = QAction("强制更新", self)
+        self.force_action = QAction(tr("强制更新"), self)
         self.force_action.triggered.connect(self._on_force_update)
         file_menu.addAction(self.force_action)
         file_menu.addSeparator()
-        a_exit = QAction("退出", self)
+        a_exit = QAction(tr("退出"), self)
         a_exit.triggered.connect(self._exit_app)   # 与「退出」按钮同一入口（含强制兜底）
         file_menu.addAction(a_exit)
 
-        help_menu = menubar.addMenu("帮助")
-        a_manual = QAction("使用手册", self)
+        help_menu = menubar.addMenu(tr("帮助"))
+        a_manual = QAction(tr("使用手册"), self)
         a_manual.triggered.connect(self._show_manual)
         help_menu.addAction(a_manual)
-        a_about = QAction("关于", self)
+        a_about = QAction(tr("关于"), self)
         a_about.triggered.connect(self._show_about)
         help_menu.addAction(a_about)
 
@@ -245,6 +247,20 @@ class MainWindow(QMainWindow):
             self.cfg.save()
         except Exception:
             pass
+
+    # ---- 模型下载/管理（文件菜单 → 列出全部模型，勾选未安装的下载，解决「模型缺失只能重装」）----
+    def _show_model_manager(self):
+        from .model_download_dialog import ModelManageDialog
+        from .. import model_manager
+        base_url = model_manager.resolve_base_url(self.cfg)
+        manifest = None
+        if base_url:
+            try:
+                manifest = model_manager.fetch_manifest(base_url)
+            except Exception:
+                manifest = None
+        dlg = ModelManageDialog(self.cfg, self, manifest=manifest)
+        dlg.exec()
 
     # ---- 使用手册（帮助菜单 → 富文本手册窗口：目录 + 正文）----
     def _show_manual(self):
@@ -293,45 +309,32 @@ class MainWindow(QMainWindow):
             "模型：语音识别 大/小（可选）+ 语义指令 + 标点恢复\n"
             "浮窗为主入口：双击话筒打开本窗口")
 
-    # ---- 手机扫码安装（文件菜单/按钮 → 弹窗：二维码指向手机端安装页，扫码打开下载界面）----
+    # ---- 手机扫码安装（弹窗：二维码直接编码 OSS 直链，扫码即下载 APK，无中间页面）----
     def _show_phone_install(self):
         dlg = QDialog(self)
         dlg.setWindowTitle("手机端安装")
-        dlg.setMinimumWidth(380)
+        dlg.setMinimumWidth(300)
         lay = QVBoxLayout(dlg)
 
-        top = QHBoxLayout()
-        qr_label = QLabel("二维码")
-        qr_label.setFixedSize(150, 150)
+        # 二维码直接编码阿里云 OSS 最新版直链（.bin，响应头 Content-Disposition 已 RFC5987
+        # 编码成 .apk）：扫码即直接下载 APK，不经过任何网页；地址固定不依赖电脑局域网 IP。
+        # 2026-12-29 参照 SubtitleHear「手机字幕」安装法，去繁就简（用户不关心安装步骤）。
+        apk_url = PHONE_APK_OSS_URL
+
+        qr_label = QLabel()
         qr_label.setAlignment(Qt.AlignCenter)
         qr_label.setStyleSheet("border:1px solid #ccc;")
-        top.addWidget(qr_label, 0)
+        lay.addWidget(qr_label, 0, Qt.AlignHCenter)
 
-        info = QVBoxLayout()
-        ip = server.get_lan_ip()
-        http_port = getattr(self.cfg, "http_port", 8091)
-        # 2026-12-17：二维码不再编码 APK 二进制直链（手机扫码器常只下载不弹安装），
-        # 改编码 /phone-install HTML 页：扫码打开下载界面 → 点按钮下载 → 按指引安装。
-        apk_url = f"http://{ip}:{http_port}/vt-phone.apk"
-        install_url = f"http://{ip}:{http_port}/phone-install"
-        ws_url = f"ws://{ip}:{self.cfg.ws_port}"
-        url_label = QLabel(f"手机端下载页：{install_url}\n手机端 APK 直链：{apk_url}\n电脑连接地址：{ws_url}")
-        url_label.setWordWrap(True)
-        tip = QLabel("手机连同一局域网 → 扫二维码打开下载页 → 点「下载手机端APK」→\n"
-                     "从通知栏/文件管理器打开 vt-phone.apk 安装（首次允许未知应用）\n"
-                     "装好后 App 内「扫码连接」自动填地址")
-        tip.setWordWrap(True)
-        tip.setStyleSheet("color:#888;")
-        info.addWidget(url_label)
-        info.addWidget(tip)
-        info.addStretch(1)
-        top.addLayout(info, 1)
-        lay.addLayout(top)
+        tip = QLabel("扫码即可下载安装")
+        tip.setAlignment(Qt.AlignCenter)
+        tip.setStyleSheet("color:#666;")
+        lay.addWidget(tip)
 
         btn_row = QHBoxLayout()
-        copy_btn = QPushButton("复制下载地址")
-        copy_btn.clicked.connect(lambda: QApplication.clipboard().setText(install_url))
-        close_btn = QPushButton("关闭")
+        copy_btn = QPushButton(tr("复制下载地址"))
+        copy_btn.clicked.connect(lambda: QApplication.clipboard().setText(apk_url))
+        close_btn = QPushButton(tr("关闭"))
         close_btn.clicked.connect(dlg.accept)
         btn_row.addStretch(1)
         btn_row.addWidget(copy_btn)
@@ -339,14 +342,13 @@ class MainWindow(QMainWindow):
         lay.addLayout(btn_row)
 
         try:
-            pix = qr.make_qr_pixmap(install_url)
-            # 标签必须 ≥ 二维码自然尺寸：原固定 150px 会把码
-            # 裁掉一圈 → 手机完全扫不出（2026-12-17 实测解码失败）。随码定尺，
-            # 1:1 像素不缩放最清晰。
+            pix = qr.make_qr_pixmap(apk_url)
+            # 标签必须 ≥ 二维码自然尺寸：原固定 150px 会把码裁掉一圈 → 手机完全扫不出。
+            # 随码定尺，1:1 像素不缩放最清晰。
             qr_label.setFixedSize(pix.width() + 8, pix.height() + 8)
             qr_label.setPixmap(pix)
         except Exception:
-            qr_label.setText("二维码失败")
+            qr_label.setText(tr("二维码失败"))
 
         dlg.exec()
 
@@ -380,7 +382,7 @@ class MainWindow(QMainWindow):
         top.addLayout(info, 1)
         lay.addLayout(top)
 
-        close_btn = QPushButton("关闭")
+        close_btn = QPushButton(tr("关闭"))
         close_btn.clicked.connect(dlg.accept)
         lay.addWidget(close_btn, 0, Qt.AlignRight)
 
@@ -391,15 +393,8 @@ class MainWindow(QMainWindow):
             qr_label.setFixedSize(pix.width() + 8, pix.height() + 8)
             qr_label.setPixmap(pix)
         except Exception:
-            qr_label.setText("二维码失败")
+            qr_label.setText(tr("二维码失败"))
 
-        dlg.exec()
-
-    # ---- ESP32 连接设置（文件菜单 → 弹出设置窗口：连接方式 + 噪音检测）----
-    def _show_esp32_settings(self):
-        from .esp32_settings_dialog import Esp32SettingsDialog
-        print("[esp32ui] 打开 ESP32 连接设置窗口（文件菜单）", flush=True)
-        dlg = Esp32SettingsDialog(self.cfg, self.engine, self)
         dlg.exec()
 
     def closeEvent(self, event):

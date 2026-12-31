@@ -237,10 +237,14 @@ class VoiceEngine(QObject):
             self.apply_whitelist_settings()
             self._mic = None
             self._esp32 = None
-            # 音源：mic=本机麦克风 / esp32=ESP32 无线麦（TCP 推流）/ phone=网络 WS 音频（无本机采集）
+            # 音源：mic=本机麦克风 / phone=网络 WS 音频（无本机采集）
+            # ESP32 无线麦：硬件尚未定型（2026-12-29 产品决策从 UI 移除），
+            # 若旧配置残留 input_source=="esp32" 则回退为本机 mic，避免启动即连 ESP32。
             if self.cfg.input_source == "esp32":
-                self._esp32 = esp32.Esp32Capture(self.cfg, self._on_audio_cb)
-            elif self.cfg.input_source == "mic":
+                print("[engine] 检测到已移除的 ESP32 输入源，回退为本机麦克风（mic）")
+                self.cfg.input_source = "mic"
+                self.cfg.save()
+            if self.cfg.input_source == "mic":
                 self._mic = audio.MicCapture(self.cfg, self._on_audio_cb)
             # input_source=="phone"：本机不采集，只有网络 WS 喂 audio_q
             if self.cfg.enable_kws:
@@ -627,10 +631,15 @@ class VoiceEngine(QObject):
                 # 兜底：验证状态残留（理论上不达，松开时会取消）。收集避免卡状态。
                 self._feed_verify(block)
             else:
-                if self._kws:
-                    self._kws.feed(block)
-                # ASR 唤醒检测（自定义唤醒词）：识别 + 拼音模糊匹配
-                self._feed_wake_asr(block)
+                # 空闲唤醒监听：静音块不喂 KWS/ASR（静音不可能是唤醒词）。
+                # 2026-12-29 实测：mic 持续采静音每 40ms 喂 KWS + ASR 唤醒流并
+                # 推理，空闲 CPU 高达约 1.7 核（"快捷方式无响应"根因）。静音门限
+                # 跳过推理：安静房间几乎全静音块 → 空闲 CPU 应骤降。
+                if not self._is_silent_block(block):
+                    if self._kws:
+                        self._kws.feed(block)
+                    # ASR 唤醒检测（自定义唤醒词）：识别 + 拼音模糊匹配
+                    self._feed_wake_asr(block)
             self._drain_decode()
         # 退出前清空
         self._drain_decode()
@@ -745,6 +754,16 @@ class VoiceEngine(QObject):
     # 底噪仍压到 0.22（压制噪声的目的不变）。
     _GATE_TH_MIN = 0.002
     _GATE_FRAME_MS = 40    # 门的时间粒度（与采集块一致）
+
+    def _is_silent_block(self, block):
+        """块是否为静音（RMS 低于听写断句阈值）。空闲唤醒监听用：静音不喂推理。"""
+        if block is None or block.size == 0:
+            return True
+        try:
+            rms = float(np.sqrt(np.mean(block.astype(np.float64) ** 2)))
+            return rms < self.PAUSE_RMS_THRESH
+        except Exception:
+            return False
 
     def _track_pause(self, block):
         """能量静音检测（worker 线程）。听写中对每块音频调用。

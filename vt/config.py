@@ -106,7 +106,7 @@ class Config:
     esp32_host: str = "192.168.0.50"
     esp32_port: int = 8080
 
-    # 8091 内置下载页（扫码装电脑端；手机 APK 只走局域网 /vt-phone.apk）
+    # 8091 内置下载页（扫码装电脑端；手机 APK 统一走阿里云 OSS 直链，/vt-phone.apk 仅局域网备用）
     http_enabled: bool = True
     http_port: int = 8091
 

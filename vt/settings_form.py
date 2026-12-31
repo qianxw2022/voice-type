@@ -2,14 +2,13 @@
 """设置表单（可复用组件）：主界面与「文件→设置」对话框共用。
 
 内容：
-  第一排复选框：语音播报 / 本机mic / 网络 / ESP32麦 / 声纹识别 / 字幕 / 中英混合
-  （mic/phone/esp32 三选一互斥）；模型（ASR+精度+语义+标点）、快捷键与唤醒。
+  第一排复选框：语音播报 / 本机mic / 网络 / 声纹识别 / 字幕 / 中英混合
+  （mic/phone 二选一互斥）；模型（ASR+精度+语义+标点）、快捷键与唤醒。
 提供 refresh()（从配置填充）与 save()（写回配置+保存）。
 控件变化自动触发 save()：无需「保存设置」按钮（2026-11-23 起）。
 
-2026-12-17：ESP32 详细设置（IP/端口/测试连接/噪音检测）已从本表单移出，
-改由「文件 → ESP32连接设置」窗口（esp32_settings_dialog.py）承载；本表单只保留
-「ESP32麦」勾选框（作为 ESP32 输入源主开关，与 本机mic/网络 互斥，逻辑不变）。
+2026-12-29：ESP32 无线麦硬件尚未定型，按产品决策从主界面移除 ESP32 声音来源
+（勾选框 + 文件菜单「ESP32连接设置」）；后端 esp32.py/engine 逻辑保留，硬件定型后可恢复。
 """
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -37,7 +36,7 @@ class SettingsForm(QWidget):
         lay = QVBoxLayout(self)
         lay.setSpacing(8)
 
-        # 第一排：复选框（语音播报 / 本机mic / 网络 / ESP32麦 / 声纹识别 / 字幕 / 中英混合）
+        # 第一排：复选框（语音播报 / 本机mic / 网络 / 声纹识别 / 字幕 / 中英混合）
         # ——紧凑靠右，控件间零间隙
         row = QHBoxLayout()
         row.setSpacing(0)                 # 每两个控件之间无间隙（紧凑）
@@ -49,7 +48,6 @@ class SettingsForm(QWidget):
             "适合远程/异地语音输入：别的电脑（或手机）把音频经 WS 推过来，"
             "本机识别后注入当前输入框。\n"
             "新机器只需装好 vt 并勾选此项即可当接收端。")
-        self.esp32_chk = QCheckBox("ESP32麦")
         self.vp_chk = QCheckBox("声纹识别")
         self.vp_status = QLabel()   # 注册状态标记：✓已注册 / ✗未注册
         self.sub_chk = QCheckBox("字幕")
@@ -58,20 +56,14 @@ class SettingsForm(QWidget):
         row.addWidget(self.voice_chk)
         row.addWidget(self.mic_chk)
         row.addWidget(self.phone_chk)
-        row.addWidget(self.esp32_chk)
-        # ESP32 详细设置（IP/端口/测试连接/噪音检测）已移入「文件→ESP32连接设置」窗口
         row.addWidget(self.vp_chk)
         row.addWidget(self.vp_status)
         row.addWidget(self.sub_chk)
         row.addWidget(self.bilingual_chk)
         lay.addLayout(row)
-        # 互斥：三选一（本机mic / 网络 / ESP32麦），勾一个取消另两个
+        # 互斥：二选一（本机mic / 网络），勾一个取消另一个
         self.mic_chk.toggled.connect(lambda on: on and self.phone_chk.setChecked(False))
-        self.mic_chk.toggled.connect(lambda on: on and self.esp32_chk.setChecked(False))
         self.phone_chk.toggled.connect(lambda on: on and self.mic_chk.setChecked(False))
-        self.phone_chk.toggled.connect(lambda on: on and self.esp32_chk.setChecked(False))
-        self.esp32_chk.toggled.connect(lambda on: on and self.mic_chk.setChecked(False))
-        self.esp32_chk.toggled.connect(lambda on: on and self.phone_chk.setChecked(False))
         # 声纹识别：勾选时若从未注册过声纹 → 弹出注册窗口引导注册（2026-11-21）
         self.vp_chk.toggled.connect(self._on_vp_toggled)
 
@@ -174,7 +166,7 @@ class SettingsForm(QWidget):
         复选框/下拉用即时信号；文本框用 editingFinished（回车或失焦才算改完，
         避免逐字输入时反复重建唤醒词/KWS）。
         """
-        for _chk in (self.voice_chk, self.mic_chk, self.phone_chk, self.esp32_chk,
+        for _chk in (self.voice_chk, self.mic_chk, self.phone_chk,
                      self.vp_chk, self.sub_chk, self.bilingual_chk, self.semantic_chk,
                      self.punct_chk, self.enable_kws, self.inject_enter,
                      self.live_out, self.whitelist_chk,
@@ -194,7 +186,6 @@ class SettingsForm(QWidget):
             self.voice_chk.setChecked(c.voice_feedback)
             self.mic_chk.setChecked(c.input_source == "mic")
             self.phone_chk.setChecked(c.input_source == "phone")
-            self.esp32_chk.setChecked(c.input_source == "esp32")
             self.vp_chk.setChecked(c.voiceprint_enabled)
             self.sub_chk.setChecked(c.subtitle_enabled)
             self.bilingual_chk.setChecked(c.bilingual)
@@ -282,9 +273,8 @@ class SettingsForm(QWidget):
         old_acc = c.asr_accurate
         old_bilingual = c.bilingual
         old_hotkey = tuple(k.lower() for k in (getattr(c, "hotkey_toggles", None) or [c.hotkey_toggle]))
-        # ESP32 输入源主开关（IP/端口等详细设置在 ESP32 设置窗口里，见 esp32_settings_dialog.py）
-        c.input_source = ("esp32" if self.esp32_chk.isChecked()
-                          else "phone" if self.phone_chk.isChecked() else "mic")
+        # 输入源主开关：本机mic / 网络（ESP32 硬件未定型，2026-12-29 已从 UI 移除）
+        c.input_source = "phone" if self.phone_chk.isChecked() else "mic"
         c.voice_feedback = self.voice_chk.isChecked()
         c.voiceprint_enabled = self.vp_chk.isChecked()
         c.subtitle_enabled = self.sub_chk.isChecked()
@@ -358,7 +348,7 @@ class SettingsForm(QWidget):
                         + "\n\n可用：我说 / isay / 喵喵（可在输入框选一个或自己输入）。")
             except Exception:
                 pass
-        # 音频输入源即时生效（本机mic / 网络 / ESP32麦 三选一）
+        # 音频输入源即时生效（本机mic / 网络 二选一）
         if c.input_source != old.get("input_source"):
             try:
                 self.engine.set_input_source(c.input_source)

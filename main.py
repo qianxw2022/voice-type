@@ -82,6 +82,13 @@ def main():
     if not ensure_models(cfg):
         return 0
 
+    # 启动提示（2026-12-29 用户反馈）：双击快捷方式后模型加载约 10s 无反馈，
+    # 用户疑虑"是不是没双击"。engine.start() 前显示置顶小窗「vt输入法启动中...」，
+    # 麦克风浮窗就绪（overlay.show_idle）后关闭。
+    from vt.ui.startup_tip import StartupTip
+    _startup_tip = StartupTip()
+    # 2026-12-31 用户要求：不要显示黑底工作台（含此黑底启动提示窗），不再 show_tip()
+
     engine = VoiceEngine(cfg)
     engine.start()
     # 实时识别结果 → 浮窗实时字幕（浮窗始终置顶、不抢焦点，最可靠的反馈）
@@ -101,6 +108,7 @@ def main():
     engine.overlay.restart_request.connect(win._restart_app)
     engine.overlay.pause_toggled.connect(engine.set_paused)  # 右键菜单「暂停/启用」
     engine.overlay.show_idle()
+    _startup_tip.dismiss()   # 麦克风浮窗就绪，关闭「vt输入法启动中...」提示
     # 启动即按配置显示字幕浮窗（subtitle_enabled=True 时；原仅设置界面勾选时
     # 才调用，重启后字幕从不显示 —— 2026-12-02 修复）
     engine.apply_subtitle()
@@ -193,7 +201,7 @@ def main():
         server = PhoneServer(cfg, engine)
         server.start()
 
-    # 8091 下载页（电脑端安装包 + 连接信息；APK 仅 /vt-phone.apk 局域网直链）
+    # 8091 下载页（电脑端安装包 + 连接信息；手机 APK 统一走阿里云 OSS 直链，/vt-phone.apk 仅局域网备用）
     http_srv = None
     if cfg.http_enabled:
         http_srv = ApkHttpServer(cfg, ws_port=cfg.ws_port)

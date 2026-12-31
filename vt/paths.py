@@ -22,10 +22,16 @@ else:
 PROJECT_DIR = PC_DIR.parent          # voice_type（仅开发态有意义）
 DOCS_DIR = PROJECT_DIR / "docs"
 
-# 模型目录（在 pc/models 下，打包后在 exe 旁 models/）
+# 模型目录：固定放 C:\model（C盘根目录），与程序安装目录分离。
+# 2026-12-29 用户要求：模型与程序分开安装，重装/升级软件不删除、不覆盖模型。
+# 旧版模型放 {app}\models（安装目录内），重装会被 Inno [UninstallDelete] 删掉；
+# 新版统一放 C:\model，独立于安装目录，重装永不触碰。
 # 可用环境变量 VT_MODELS_DIR 覆盖（测试/多份模型时用）
 _models_env = os.environ.get("VT_MODELS_DIR", "").strip()
-MODELS_DIR = Path(_models_env) if _models_env else PC_DIR / "models"
+if _models_env:
+    MODELS_DIR = Path(_models_env)
+else:
+    MODELS_DIR = Path("C:/model")
 
 # ---- 用户数据目录：重装软件/重装系统都保留 ----
 # 声纹/配置/日志曾放安装目录（PC_DIR={app}），重装更新或手动删目录会丢；
@@ -66,9 +72,48 @@ RESOURCE_DIR = PC_DIR / "资源文件"
 
 def ensure_dirs():
     for d in (LOG_DIR, RESOURCE_DIR, MODELS_DIR):
-        d.mkdir(parents=True, exist_ok=True)
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            print(f"[paths] 创建目录失败 {d}: {e}")
     # 首次运行：把旧位置（安装目录 PC_DIR / %APPDATA%）的用户数据迁移到用户数据目录
     migrate_user_data()
+    # 首次运行新版：若 C:\model 无模型，从旧位置（{app}\models 等）迁移模型过来（避免重下）
+    migrate_models()
+
+
+def migrate_models():
+    r"""若 C:\model 无任何模型，则从旧位置复制模型过来（一次性迁移）。
+
+    旧版模型放安装目录 {app}\models，重装会被 Inno [UninstallDelete] 删除。
+    新版统一放 C:\model（与安装目录分离），重装永不触碰。这里做一次性迁移，
+    让已有安装/开发构建升级后不用重下大模型。
+    """
+    try:
+        if MODELS_DIR.is_dir() and any(MODELS_DIR.iterdir()):
+            return  # C:\model 已有模型，不动（重装/升级不覆盖）
+        # 候选旧位置：安装目录 {app}\models；开发构建 pc\models（=PC_DIR.parent.parent/models）
+        cands = [PC_DIR / "models", PC_DIR.parent.parent / "models"]
+        import shutil
+        for old in cands:
+            try:
+                if not (old.is_dir() and any(old.iterdir())):
+                    continue
+                MODELS_DIR.mkdir(parents=True, exist_ok=True)
+                for item in old.iterdir():
+                    if not item.is_dir():
+                        continue
+                    dst = MODELS_DIR / item.name
+                    if dst.exists():
+                        continue
+                    shutil.copytree(item, dst)
+                    print(f"[paths] 迁移模型: {item} -> {dst}")
+                if any(MODELS_DIR.iterdir()):
+                    return
+            except Exception as e:
+                print(f"[paths] 模型迁移失败 {old}: {e}")
+    except Exception as e:
+        print(f"[paths] 模型迁移异常: {e}")
 
 
 def migrate_user_data():
@@ -123,6 +168,8 @@ ASR_MODELS = [
      "中文 · 准确版（2025）"),
     ("sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05",
      "中英双语 · 高识别率（2026 流式）"),
+    ("sherpa-onnx-streaming-zipformer-en-2023-02-21",
+     "English · Streaming (2023)"),
 ]
 # 默认模型：准确优先（大模型 zh-int8-2025）
 ASR_DEFAULT_MODEL = "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30"
@@ -131,7 +178,21 @@ ASR_DEFAULT_MODEL = "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30"
 # 注意：必须用 960ms-streaming 流式版；同名的 2026-06-03 标准版是非流式模型，sherpa-onnx 无法流式加载
 ASR_BILINGUAL_MODEL = "sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-int8-2026-06-05"
 
+# 英文流式模型（国际版：英语识别；zh 模型识别不了英文，en 模型识别英文）
+ASR_ENGLISH_MODEL = "sherpa-onnx-streaming-zipformer-en-2023-02-21"
+
 ASR_TOKENS = "tokens.txt"
+
+
+def default_asr_model():
+    """默认模型：英文系统自动用英文流式模型，否则用中文准确版（国际版 2026-12-28）。"""
+    try:
+        from .i18n import language
+        if language() == "en":
+            return ASR_ENGLISH_MODEL
+    except Exception:
+        pass
+    return ASR_DEFAULT_MODEL
 
 
 def list_asr_models():
@@ -174,7 +235,7 @@ def asr_paths(model_name=None, accurate=None, bilingual=False):
     if bilingual:
         name = ASR_BILINGUAL_MODEL
     else:
-        name = model_name or ASR_DEFAULT_MODEL
+        name = model_name or default_asr_model()
     d = MODELS_DIR / name
     if not d.is_dir():
         # 回退：第一个存在的模型

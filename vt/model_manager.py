@@ -74,6 +74,14 @@ REGISTRY = {
         essential=True,
         note="纯中文识别（体积小）",
     ),
+    "sherpa-onnx-streaming-zipformer-en-2023-02-21": ModelSpec(
+        key="sherpa-onnx-streaming-zipformer-en-2023-02-21",
+        title="语音识别 · 英文流式（2023）",
+        checks=("tokens.txt", "encoder*.onnx", "decoder*.onnx", "joiner*.onnx"),
+        approx_mb=45,
+        essential=True,
+        note="纯英文识别（国际版）",
+    ),
     # ---- 唤醒 ----
     "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20": ModelSpec(
         key="sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
@@ -137,7 +145,7 @@ def required_specs(cfg):
     if getattr(cfg, "bilingual", False):
         keys.append(paths.ASR_BILINGUAL_MODEL)
     else:
-        keys.append(cfg.asr_model or paths.ASR_DEFAULT_MODEL)
+        keys.append(cfg.asr_model or paths.default_asr_model())
     if getattr(cfg, "punct_enabled", False):
         keys.append(paths.PUNCT_MODEL_DIR)
     if getattr(cfg, "semantic_enabled", False):

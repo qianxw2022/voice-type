@@ -2,14 +2,13 @@
 """设置表单（可复用组件）：主界面与「文件→设置」对话框共用。
 
 内容：
-  第一排复选框：语音播报 / 本机mic / 网络 / ESP32麦 / 声纹识别 / 字幕 / 中英混合
-  （mic/phone/esp32 三选一互斥）；模型（ASR+精度+语义+标点）、快捷键与唤醒。
+  第一排复选框：语音播报 / 本机mic / 网络 / 声纹识别 / 字幕 / 中英混合
+  （mic/phone 二选一互斥）；模型（ASR+精度+语义+标点）、快捷键与唤醒。
 提供 refresh()（从配置填充）与 save()（写回配置+保存）。
 控件变化自动触发 save()：无需「保存设置」按钮（2026-11-23 起）。
 
-2026-12-17：ESP32 详细设置（IP/端口/测试连接/噪音检测）已从本表单移出，
-改由「文件 → ESP32连接设置」窗口（esp32_settings_dialog.py）承载；本表单只保留
-「ESP32麦」勾选框（作为 ESP32 输入源主开关，与 本机mic/网络 互斥，逻辑不变）。
+2026-12-29：ESP32 无线麦硬件尚未定型，按产品决策从主界面移除 ESP32 声音来源
+（勾选框 + 文件菜单「ESP32连接设置」）；后端 esp32.py/engine 逻辑保留，硬件定型后可恢复。
 """
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -22,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from .. import paths
 from ..config import Config
+from ..i18n import tr
 
 
 class SettingsForm(QWidget):
@@ -37,69 +37,62 @@ class SettingsForm(QWidget):
         lay = QVBoxLayout(self)
         lay.setSpacing(8)
 
-        # 第一排：复选框（语音播报 / 本机mic / 网络 / ESP32麦 / 声纹识别 / 字幕 / 中英混合）
+        # 第一排：复选框（语音播报 / 本机mic / 网络 / 声纹识别 / 字幕 / 中英混合）
         # ——紧凑靠右，控件间零间隙
         row = QHBoxLayout()
         row.setSpacing(0)                 # 每两个控件之间无间隙（紧凑）
-        self.voice_chk = QCheckBox("语音播报")
-        self.mic_chk = QCheckBox("本机mic")
-        self.phone_chk = QCheckBox("网络")
+        self.voice_chk = QCheckBox(tr("语音播报"))
+        self.mic_chk = QCheckBox(tr("本机mic"))
+        self.phone_chk = QCheckBox(tr("网络"))
         self.phone_chk.setToolTip(
             "网络：接收网络音频流（WebSocket 端口 8090）注入文字，本机不采集麦克风。\n"
             "适合远程/异地语音输入：别的电脑（或手机）把音频经 WS 推过来，"
             "本机识别后注入当前输入框。\n"
             "新机器只需装好 vt 并勾选此项即可当接收端。")
-        self.esp32_chk = QCheckBox("ESP32麦")
-        self.vp_chk = QCheckBox("声纹识别")
+        self.vp_chk = QCheckBox(tr("声纹识别"))
         self.vp_status = QLabel()   # 注册状态标记：✓已注册 / ✗未注册
-        self.sub_chk = QCheckBox("字幕")
-        self.bilingual_chk = QCheckBox("中英混合")
+        self.sub_chk = QCheckBox(tr("字幕"))
+        self.bilingual_chk = QCheckBox(tr("中英混合"))
         row.addStretch(1)                 # 弹性在前 → 控件紧凑靠右（右对齐）
         row.addWidget(self.voice_chk)
         row.addWidget(self.mic_chk)
         row.addWidget(self.phone_chk)
-        row.addWidget(self.esp32_chk)
-        # ESP32 详细设置（IP/端口/测试连接/噪音检测）已移入「文件→ESP32连接设置」窗口
         row.addWidget(self.vp_chk)
         row.addWidget(self.vp_status)
         row.addWidget(self.sub_chk)
         row.addWidget(self.bilingual_chk)
         lay.addLayout(row)
-        # 互斥：三选一（本机mic / 网络 / ESP32麦），勾一个取消另两个
+        # 互斥：二选一（本机mic / 网络），勾一个取消另一个
         self.mic_chk.toggled.connect(lambda on: on and self.phone_chk.setChecked(False))
-        self.mic_chk.toggled.connect(lambda on: on and self.esp32_chk.setChecked(False))
         self.phone_chk.toggled.connect(lambda on: on and self.mic_chk.setChecked(False))
-        self.phone_chk.toggled.connect(lambda on: on and self.esp32_chk.setChecked(False))
-        self.esp32_chk.toggled.connect(lambda on: on and self.mic_chk.setChecked(False))
-        self.esp32_chk.toggled.connect(lambda on: on and self.phone_chk.setChecked(False))
         # 声纹识别：勾选时若从未注册过声纹 → 弹出注册窗口引导注册（2026-11-21）
         self.vp_chk.toggled.connect(self._on_vp_toggled)
 
         # 模型
-        mdl_box = QGroupBox("模型")
+        mdl_box = QGroupBox(tr("模型"))
         mdl_form = QFormLayout(mdl_box)
         self.asr_combo = QComboBox()
         self.asr_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         for _name, _disp in paths.list_asr_models():
-            self.asr_combo.addItem(_disp, _name)
-            self.asr_combo.setItemData(self.asr_combo.count() - 1, _disp, Qt.ToolTipRole)
+            self.asr_combo.addItem(tr(_disp), _name)
+            self.asr_combo.setItemData(self.asr_combo.count() - 1, tr(_disp), Qt.ToolTipRole)
         self.acc_combo = QComboBox()
-        self.acc_combo.addItem("快速（int8）", False)
-        self.acc_combo.addItem("准确（fp32）", True)
-        self.semantic_chk = QCheckBox("语义指令（发送/删除/换行/回车/空格/取消）")
-        self.punct_chk = QCheckBox("自动标点（自动添加逗号/句号/空格）")
-        mdl_form.addRow("语音识别模型：", self.asr_combo)
-        mdl_form.addRow("精度：", self.acc_combo)
+        self.acc_combo.addItem(tr("快速（int8）"), False)
+        self.acc_combo.addItem(tr("准确（fp32）"), True)
+        self.semantic_chk = QCheckBox(tr("语义指令（发送/删除/换行/回车/空格/取消）"))
+        self.punct_chk = QCheckBox(tr("自动标点（自动添加逗号/句号/空格）"))
+        mdl_form.addRow(tr("语音识别模型："), self.asr_combo)
+        mdl_form.addRow(tr("精度："), self.acc_combo)
         mdl_form.addRow("", self.semantic_chk)
         mdl_form.addRow("", self.punct_chk)
         lay.addWidget(mdl_box)
 
         # 同音字白名单（活的词表：同音时优先用白名单里的写法）
-        wl_box = QGroupBox("同音字白名单")
+        wl_box = QGroupBox(tr("同音字白名单"))
         wl_form = QFormLayout(wl_box)
-        self.whitelist_chk = QCheckBox("同音字纠错（识别出同音字时优先用白名单里的写法）")
-        self.whitelist_tone_chk = QCheckBox("声调一致（只有声调也相同才替换，更保守）")
-        self.whitelist_btn = QPushButton("管理白名单…")
+        self.whitelist_chk = QCheckBox(tr("同音字纠错（识别出同音字时优先用白名单里的写法）"))
+        self.whitelist_tone_chk = QCheckBox(tr("声调一致（只有声调也相同才替换，更保守）"))
+        self.whitelist_btn = QPushButton(tr("管理白名单…"))
         self.whitelist_btn.setToolTip(
             "打开白名单管理窗口：加入 / 删除 / 批量导入 / 导出。\n"
             "例：加入「重新」后，说出来的「冲薪 / 中芯」都会变成「重新」。\n"
@@ -111,10 +104,10 @@ class SettingsForm(QWidget):
         self.whitelist_btn.clicked.connect(self._open_whitelist)
 
         # 快捷键与唤醒
-        key_box = QGroupBox("快捷键与唤醒")
+        key_box = QGroupBox(tr("快捷键与唤醒"))
         key_form = QFormLayout(key_box)
         self.hotkey_toggle = QLineEdit()
-        self.hotkey_toggle.setPlaceholderText("如 F2,F3,F4（多个用逗号或空格分隔）")
+        self.hotkey_toggle.setPlaceholderText(tr("如 F2,F3,F4（多个用逗号或空格分隔）"))
         self.hotkey_toggle.setToolTip(
             "可同时注册多个快捷键（逗号或空格分隔），如 F2,F3,F4。\n"
             "某软件里 F2 冲突时，可立即改用 F3/F4，不必重进设置重设。\n"
@@ -122,15 +115,15 @@ class SettingsForm(QWidget):
         )
         self.wake_words = QLineEdit()
         # 唤醒词：任选一个或自己输入（实际识别由模型 keywords.txt 词表决定）
-        self.wake_words.setPlaceholderText("任选一个或自己输入一个唤醒词")
+        self.wake_words.setPlaceholderText(tr("任选一个或自己输入一个唤醒词"))
         self.wake_words.setToolTip(
             "任选一个或自己输入一个唤醒词（空格分隔，可多个）。\n"
             "任意中文词都可以（ASR 唤醒识别，拼音容错）；默认「我说」。\n"
             "设置后即生效，说该词即可唤醒听写。"
         )
-        self.enable_kws = QCheckBox("启用语音唤醒")
-        key_form.addRow("激活快捷键（可多个）：", self.hotkey_toggle)
-        key_form.addRow("唤醒词：", self.wake_words)
+        self.enable_kws = QCheckBox(tr("启用语音唤醒"))
+        key_form.addRow(tr("激活快捷键（可多个）："), self.hotkey_toggle)
+        key_form.addRow(tr("唤醒词："), self.wake_words)
         key_form.addRow("", self.enable_kws)
         # 语音结束后延时秒数（finish 补的尾静音）：调大保尾字但结束略慢，调小更快。
         # 范围 2.0~6.0s，步进 0.5。
@@ -140,22 +133,22 @@ class SettingsForm(QWidget):
         self.tail_delay_spin.setRange(2.0, 6.0)
         self.tail_delay_spin.setSingleStep(0.5)
         self.tail_delay_spin.setDecimals(1)
-        self.tail_delay_spin.setSuffix(" 秒")
+        self.tail_delay_spin.setSuffix(tr(" 秒"))
         self.tail_delay_spin.setToolTip(
             "语音结束后的补静音秒数（决定末尾字是否完整识别）。\n"
             "实测低于 2.5 秒会丢尾字，故下限 2.0；默认 3.0 最稳。\n"
             "2.5~3.0 稳妥且较快；再大只更慢不会更准。")
-        key_form.addRow("语音结束后延时：", self.tail_delay_spin)
+        key_form.addRow(tr("语音结束后延时："), self.tail_delay_spin)
         lay.addWidget(key_box)
 
         # 其他：听写结束自动回车（从「快捷键与唤醒」移入）
-        other_box = QGroupBox("其他设置")
+        other_box = QGroupBox(tr("其他设置"))
         other_form = QFormLayout(other_box)
-        self.inject_enter = QCheckBox("听写结束自动回车")
-        self.live_out = QCheckBox("流式输出")
+        self.inject_enter = QCheckBox(tr("听写结束自动回车"))
+        self.live_out = QCheckBox(tr("流式输出"))
         self.live_out.setToolTip("勾选后边说边把文字实时注入目标应用；不勾选则听写结束后一次性注入")
         # 开机启动（2026-12-21）：写入 HKCU Run，登录 Windows 后自动启动
-        self.autostart_chk = QCheckBox("开机启动")
+        self.autostart_chk = QCheckBox(tr("开机启动"))
         self.autostart_chk.setToolTip(
             "勾选后电脑开机登录 Windows 自动启动本程序（写入当前用户启动项，"
             "不需要管理员权限）。\n取消勾选即移除启动项。")
@@ -174,7 +167,7 @@ class SettingsForm(QWidget):
         复选框/下拉用即时信号；文本框用 editingFinished（回车或失焦才算改完，
         避免逐字输入时反复重建唤醒词/KWS）。
         """
-        for _chk in (self.voice_chk, self.mic_chk, self.phone_chk, self.esp32_chk,
+        for _chk in (self.voice_chk, self.mic_chk, self.phone_chk,
                      self.vp_chk, self.sub_chk, self.bilingual_chk, self.semantic_chk,
                      self.punct_chk, self.enable_kws, self.inject_enter,
                      self.live_out, self.whitelist_chk,
@@ -194,11 +187,10 @@ class SettingsForm(QWidget):
             self.voice_chk.setChecked(c.voice_feedback)
             self.mic_chk.setChecked(c.input_source == "mic")
             self.phone_chk.setChecked(c.input_source == "phone")
-            self.esp32_chk.setChecked(c.input_source == "esp32")
             self.vp_chk.setChecked(c.voiceprint_enabled)
             self.sub_chk.setChecked(c.subtitle_enabled)
             self.bilingual_chk.setChecked(c.bilingual)
-            _cur = c.asr_model or paths.ASR_DEFAULT_MODEL
+            _cur = c.asr_model or paths.default_asr_model()
             _idx = self.asr_combo.findData(_cur)
             if _idx >= 0:
                 self.asr_combo.setCurrentIndex(_idx)
@@ -278,13 +270,12 @@ class SettingsForm(QWidget):
         from dataclasses import asdict
         c = self.cfg
         old = asdict(c)          # 赋值前快照，用于判断"是否真有变化"
-        old_model = c.asr_model or paths.ASR_DEFAULT_MODEL
+        old_model = c.asr_model or paths.default_asr_model()
         old_acc = c.asr_accurate
         old_bilingual = c.bilingual
         old_hotkey = tuple(k.lower() for k in (getattr(c, "hotkey_toggles", None) or [c.hotkey_toggle]))
-        # ESP32 输入源主开关（IP/端口等详细设置在 ESP32 设置窗口里，见 esp32_settings_dialog.py）
-        c.input_source = ("esp32" if self.esp32_chk.isChecked()
-                          else "phone" if self.phone_chk.isChecked() else "mic")
+        # 输入源主开关：本机mic / 网络（ESP32 硬件未定型，2026-12-29 已从 UI 移除）
+        c.input_source = "phone" if self.phone_chk.isChecked() else "mic"
         c.voice_feedback = self.voice_chk.isChecked()
         c.voiceprint_enabled = self.vp_chk.isChecked()
         c.subtitle_enabled = self.sub_chk.isChecked()
@@ -358,7 +349,7 @@ class SettingsForm(QWidget):
                         + "\n\n可用：我说 / isay / 喵喵（可在输入框选一个或自己输入）。")
             except Exception:
                 pass
-        # 音频输入源即时生效（本机mic / 网络 / ESP32麦 三选一）
+        # 音频输入源即时生效（本机mic / 网络 二选一）
         if c.input_source != old.get("input_source"):
             try:
                 self.engine.set_input_source(c.input_source)

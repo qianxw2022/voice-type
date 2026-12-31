@@ -2,8 +2,8 @@
 """8091 内置下载页：扫码/浏览器打开，提供电脑端安装包下载 + 连接信息。
 
 二维码编码 http://IP:http_port（下载页），页面只给电脑端安装包按钮和 ws 连接地址。
-手机 APK 不再出现在页面上（2026-11-13 起 APK 公开下载下架）；
-/vt-phone.apk 与 /qr 仅供局域网内「手机端安装」对话框使用。
+手机端 APK 统一走阿里云 OSS 直链（PHONE_APK_OSS_URL，2026-12-29 起，参照 SubtitleHear
+「手机字幕」安装法）；/vt-phone.apk 与 /qr 仅保留作局域网内备用直链。
 """
 import http.server
 import threading
@@ -22,6 +22,12 @@ _ONLINE_VER_URL = "https://voice-type-dist.oss-cn-shanghai.aliyuncs.com/version.
 _ONLINE_SITE = "https://voice-type-dist.oss-cn-shanghai.aliyuncs.com/"
 _ONLINE_TTL = 300          # 缓存 5 秒*60，避免每次请求都联网
 _online_cache = {"ts": 0.0, "url": None, "ver": None}
+
+# 手机端 APK：统一走阿里云 OSS 直链（2026-12-29 参照 SubtitleHear「手机字幕」安装法）。
+# 对象实际为 .bin，响应头 Content-Disposition 已用 RFC5987 把扩展名点编码成 %2Eapk，
+# 浏览器扫码下载后保存为「VT语音输入法手机端.apk」，可直接安装（绕开 OSS 对字面 .apk 的
+# ApkDownloadForbidden 限制）。二维码/下载按钮/分享页都只编码这一条直链，不做 HTML 落地页。
+PHONE_APK_OSS_URL = "https://voice-type-dist.oss-cn-shanghai.aliyuncs.com/vt/phone/vt-phone-latest.bin"
 
 
 def _online_setup_info(cfg=None):
@@ -61,7 +67,7 @@ padding:12px 26px;text-decoration:none;border-radius:8px;line-height:1.7;display
 
 
 class ApkHttpServer:
-    """提供 PC 安装包下载与连接信息页；/vt-phone.apk 仅供局域网装手机端。"""
+    """提供 PC 安装包下载与连接信息页；/vt-phone.apk 仅保留作局域网装手机端备用直链。"""
 
     def __init__(self, cfg: Config, ws_port: int, apk_path=None):
         self.cfg = cfg
@@ -201,13 +207,12 @@ padding:12px 26px;text-decoration:none;border-radius:8px;line-height:1.7;display
                     pass   # 对端中断下载（正常）
 
             def _serve_phone_install(self, ip, http_port):
-                """手机端安装页（「手机扫码安装」二维码指向本页，2026-12-17）。
+                """手机端安装页（「手机扫码安装」二维码直接编码 OSS 直链，2026-12-29）。
 
-                之前二维码直接编码 http://IP:8091/vt-phone.apk 二进制直链，手机扫码后
-                部分扫码器/浏览器只显示下载确认或下载到本地却不弹安装（Android 安全
-                限制：网页不能直接安装 APK，且首次需「允许安装未知应用」）。用户反馈
-                「打开界面但没安装」。改为扫码打开本 HTML 页：醒目下载按钮 + 安装指引，
-                扫码必见界面，点按钮下载，按指引安装，闭环。
+                参照 SubtitleHear「手机字幕」安装法：手机端 APK 统一由阿里云 OSS 分发，
+                二维码直接编码 OSS 最新版直链（.bin，响应头 Content-Disposition 已 RFC5987
+                编码成 .apk），扫码即直接下载 APK，不再跳转 Gitee 网页。本页仅供手机/浏览器
+                直接打开时用，下载按钮同样指向 OSS 直链——所有下载均走 OSS。
                 """
                 body = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -215,13 +220,13 @@ padding:12px 26px;text-decoration:none;border-radius:8px;line-height:1.7;display
 <body style="font-family:sans-serif;text-align:center;padding:24px;background:#fff">
 <h2 style="color:#2E7D32">VT·语音输入法 · 手机端</h2>
 <p style="color:#666;font-size:14px">把手机变成电脑的无线麦克风</p>
-<p style="margin:26px 0"><a href="/vt-phone.apk" style="font-size:21px;color:#fff;background:#4CAF50;
-padding:14px 34px;text-decoration:none;border-radius:10px;display:inline-block">⬇ 下载手机端 APK</a></p>
+<p style="margin:26px 0"><a href="{PHONE_APK_OSS_URL}" style="font-size:21px;color:#fff;background:#4CAF50;
+padding:14px 34px;text-decoration:none;border-radius:10px;display:inline-block">⬇ 下载手机端 APK（阿里云 OSS）</a></p>
 <div style="text-align:left;max-width:420px;margin:0 auto;font-size:14px;color:#333;line-height:1.9">
 <p style="color:#E65100;font-weight:bold">安装步骤：</p>
 <p>1. 点上方按钮下载 APK（若提示「文件不安全 / 已阻止」，点「<b>保留 / 仍要下载</b>」）</p>
-<p>2. 下载完成后从通知栏或文件管理器打开 <b>vt-phone.apk</b></p>
-<p>3. 首次安装会要求「<b>允许安装未知应用</b>」——请允许（本 APK 由你本机提供）</p>
+<p>2. 下载完成后从通知栏或文件管理器打开 <b>VT语音输入法手机端.apk</b></p>
+<p>3. 首次安装会要求「<b>允许安装未知应用</b>」——请允许（本 APK 由阿里云 OSS 分发）</p>
 <p>4. 安装后打开 App，点「<b>扫码连接</b>」扫电脑端「手机连接」二维码即可</p>
 </div>
 <p style="margin-top:26px;color:#888;font-size:13px">电脑连接地址（填 App 内，非网址）：<br><b>ws://{ip}:{ws_port}</b></p>
