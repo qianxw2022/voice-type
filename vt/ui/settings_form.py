@@ -43,6 +43,13 @@ class SettingsForm(QWidget):
         row.setSpacing(0)                 # 每两个控件之间无间隙（紧凑）
         self.voice_chk = QCheckBox(tr("语音播报"))
         self.mic_chk = QCheckBox(tr("本机mic"))
+        # 「手机」复选框（2026-12-31 用户要求：加在「网络」之前）：勾选 = 音源从手机
+        # 来（input_source="phone"，手机经 WS 推流）。与「网络」底层同源，仅入口不同，
+        # 二者互斥、勾其一；phone_via 记录勾的是哪个，供 refresh 还原显示。
+        self.mobile_chk = QCheckBox(tr("手机"))
+        self.mobile_chk.setToolTip(
+            "手机当麦克风：手机连上后说话，文字注入本机输入框。\n"
+            "勾选后输入音源从手机来（与「网络」同为一路音源，二者勾其一）。")
         self.phone_chk = QCheckBox(tr("网络"))
         self.phone_chk.setToolTip(
             "网络：接收网络音频流（WebSocket 端口 8090）注入文字，本机不采集麦克风。\n"
@@ -56,15 +63,21 @@ class SettingsForm(QWidget):
         row.addStretch(1)                 # 弹性在前 → 控件紧凑靠右（右对齐）
         row.addWidget(self.voice_chk)
         row.addWidget(self.mic_chk)
+        row.addWidget(self.mobile_chk)     # 「手机」在「网络」之前（2026-12-31 用户要求）
         row.addWidget(self.phone_chk)
         row.addWidget(self.vp_chk)
         row.addWidget(self.vp_status)
         row.addWidget(self.sub_chk)
         row.addWidget(self.bilingual_chk)
         lay.addLayout(row)
-        # 互斥：二选一（本机mic / 网络），勾一个取消另一个
-        self.mic_chk.toggled.connect(lambda on: on and self.phone_chk.setChecked(False))
-        self.phone_chk.toggled.connect(lambda on: on and self.mic_chk.setChecked(False))
+        # 互斥：三选一（本机mic / 手机 / 网络），勾一个取消另两个
+        # 「手机」「网络」底层同为 input_source="phone"，只是 UI 入口不同（2026-12-31）
+        self.mic_chk.toggled.connect(
+            lambda on: on and (self.mobile_chk.setChecked(False), self.phone_chk.setChecked(False)))
+        self.mobile_chk.toggled.connect(
+            lambda on: on and (self.mic_chk.setChecked(False), self.phone_chk.setChecked(False)))
+        self.phone_chk.toggled.connect(
+            lambda on: on and (self.mic_chk.setChecked(False), self.mobile_chk.setChecked(False)))
         # 声纹识别：勾选时若从未注册过声纹 → 弹出注册窗口引导注册（2026-11-21）
         self.vp_chk.toggled.connect(self._on_vp_toggled)
 
@@ -186,7 +199,10 @@ class SettingsForm(QWidget):
             c = self.cfg
             self.voice_chk.setChecked(c.voice_feedback)
             self.mic_chk.setChecked(c.input_source == "mic")
-            self.phone_chk.setChecked(c.input_source == "phone")
+            # 「手机」「网络」同为 phone 源：按 phone_via 还原勾的是哪个入口（2026-12-31）
+            _via_phone = c.input_source == "phone" and getattr(c, "phone_via", "net") == "phone"
+            self.mobile_chk.setChecked(_via_phone)
+            self.phone_chk.setChecked(c.input_source == "phone" and not _via_phone)
             self.vp_chk.setChecked(c.voiceprint_enabled)
             self.sub_chk.setChecked(c.subtitle_enabled)
             self.bilingual_chk.setChecked(c.bilingual)
@@ -274,8 +290,16 @@ class SettingsForm(QWidget):
         old_acc = c.asr_accurate
         old_bilingual = c.bilingual
         old_hotkey = tuple(k.lower() for k in (getattr(c, "hotkey_toggles", None) or [c.hotkey_toggle]))
-        # 输入源主开关：本机mic / 网络（ESP32 硬件未定型，2026-12-29 已从 UI 移除）
-        c.input_source = "phone" if self.phone_chk.isChecked() else "mic"
+        # 输入源主开关：本机mic / 手机 / 网络 三选一（ESP32 已从 UI 移除，2026-12-29）。
+        # 「手机」「网络」底层同为 input_source="phone"，phone_via 记录勾的入口（2026-12-31）
+        if self.mobile_chk.isChecked():
+            c.input_source = "phone"
+            c.phone_via = "phone"
+        elif self.phone_chk.isChecked():
+            c.input_source = "phone"
+            c.phone_via = "net"
+        else:
+            c.input_source = "mic"
         c.voice_feedback = self.voice_chk.isChecked()
         c.voiceprint_enabled = self.vp_chk.isChecked()
         c.subtitle_enabled = self.sub_chk.isChecked()

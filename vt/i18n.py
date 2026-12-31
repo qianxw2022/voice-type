@@ -48,6 +48,7 @@ EN = {
     # ---- 设置页：音源/开关 ----
     "语音播报": "Voice feedback",
     "本机mic": "PC mic",
+    "手机": "Phone",
     "网络": "Network",
     "ESP32麦": "ESP32 mic",
     "声纹识别": "Voiceprint",
@@ -120,6 +121,7 @@ EN = {
     "手机端安装": "Phone install",
     "手机扫码安装": "Install via QR code",
     "手机连接": "Phone connect",
+    "手机扫码配对": "Pair via QR code",
     "ESP32连接设置": "ESP32 settings",
     "声纹注册": "Voiceprint register",
     "字幕设置": "Subtitle settings",

@@ -200,6 +200,8 @@ def main():
     if cfg.ws_enabled:
         server = PhoneServer(cfg, engine)
         server.start()
+        # 2026-12-31：「手机连接」窗口需订阅「手机已连上」回调自动收起二维码
+        engine.phone_server = server
 
     # 8091 下载页（电脑端安装包 + 连接信息；手机 APK 统一走阿里云 OSS 直链，/vt-phone.apk 仅局域网备用）
     http_srv = None

@@ -42,6 +42,10 @@ class PhoneServer:
         self._thread = None
         self._server = None
         self.port = cfg.ws_port
+        # 手机配对成功回调（2026-12-31 用户要求）：手机连上并开始广播音频时触发。
+        # 由「手机连接」窗口订阅：收到后自动关闭二维码、回到主界面。
+        # 在 WS 事件循环线程调用，订阅方需自行切到 UI 线程。
+        self.on_phone_connected = None
 
     def start(self):
         self._thread = threading.Thread(target=self._run, name="vt-ws", daemon=True)
@@ -62,14 +66,37 @@ class PhoneServer:
             print(f"[server] 启动失败: {e}")
 
     async def _handler(self, ws):
-        async for message in ws:
-            try:
-                if isinstance(message, (bytes, bytearray)):
-                    self._on_audio(message)
-                else:
-                    self._on_message(message)
-            except Exception as e:
-                print(f"[server] handler error: {e}")
+        import time
+        t0 = time.time()
+        n_msg = 0
+        n_audio = 0
+        got_audio = False
+        try:
+            async for message in ws:
+                try:
+                    if isinstance(message, (bytes, bytearray)):
+                        n_msg += 1
+                        n_audio += 1
+                        if not got_audio:
+                            got_audio = True
+                            # 手机配对成功：连上并开始广播音频 → 通知 UI 自动收起二维码
+                            cb = self.on_phone_connected
+                            if cb:
+                                try:
+                                    cb()
+                                except Exception as e:
+                                    print(f"[server] on_phone_connected error: {e}")
+                        self._on_audio(message)
+                    else:
+                        n_msg += 1
+                        self._on_message(message)
+                except Exception as e:
+                    print(f"[server] handler error: {e}")
+        finally:
+            # 2026-12-31 诊断：断开时打印存活时长/收帧数/关闭码，定位频繁断线根因
+            print(f"[server] 连接结束：存活 {time.time() - t0:.2f}s，"
+                  f"共收 {n_msg} 条（音频 {n_audio}），close_code={ws.close_code} "
+                  f"reason={ws.close_reason!r}", flush=True)
 
     def _on_audio(self, data):
         """接收 PCM 字节。自动识别 int16/float32。"""
