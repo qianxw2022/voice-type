@@ -11,6 +11,9 @@ from . import paths
 class Config:
     # 输入源：mic（本机麦克风）/ phone（网络 WS 音频流，本机不采集）/ esp32（ESP32 无线麦）
     input_source: str = "mic"
+    # phone 源下的 UI 入口（2026-12-31）："phone"=第一排「手机」勾 / "net"=「网络」勾。
+    # 二者底层完全相同（手机/远程电脑经 WS 8090 推流），仅设置页显示哪个勾选框。
+    phone_via: str = "net"
     voice_feedback: bool = False   # 语音播报：识别结束朗读文本（Windows SAPI）
     voiceprint_enabled: bool = False  # 声纹识别：听写前验证说话人身份（3D-Speaker）
     subtitle_enabled: bool = False    # 字幕：兔头上方透明浮窗实时显示识别文字
@@ -151,7 +154,10 @@ class Config:
         cfg = cls()
         if path.exists():
             try:
-                with open(path, "r", encoding="utf-8") as f:
+                # utf-8-sig：容错 UTF-8 BOM。外部工具（记事本/PowerShell Set-Content）
+                # 可能写入带 BOM 的 JSON，用 utf-8 会 json.load 抛错回退默认配置，
+                # 导致 autostart/punct 等设置意外失效（2026-12-31 thinkpad 实测）。
+                with open(path, "r", encoding="utf-8-sig") as f:
                     data = json.load(f)
                 for k, v in data.items():
                     if hasattr(cfg, k):
