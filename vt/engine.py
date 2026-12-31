@@ -146,6 +146,14 @@ class VoiceEngine(QObject):
         # （KWS 模型只对"我说"真实人声可靠，自定义词需走 ASR，见 wake_match）
         self._wake_stream = None
         self._wake_words = list(cfg.wake_words)
+        # 唤醒静音门控（2026-12-31）：防止背景音频（旁侧手机播放视频等）被
+        # ASR 唤醒识别误触发。只有"≥WAKE_MIN_SILENCE_SECONDS 静音后紧跟的话语"
+        # 才允许命中唤醒词——真正唤醒词是从安静开始说出的独立语句；连续播放的
+        # 背景音频没有静音间隙，不会误触发听写。
+        self._wake_silence_s = 0.0          # 空闲期连续静音时长（worker 线程）
+        self._wake_silence_ok = False       # 已积累足够静音（≥门限），下一段话语可视为新鲜
+        self._wake_was_silent = True        # 上一块是否静音（用于识别话语起始）
+        self._wake_utterance_fresh = False  # 当前话语是否紧跟足够静音（新鲜语句才可命中）
         self.overlay = OverlayWindow(cfg)
         self.subtitle = SubtitleWindow(cfg, self.overlay)   # 字幕浮窗（兔头上方一行）
         self._toggle_req.connect(self.toggle)
@@ -635,7 +643,17 @@ class VoiceEngine(QObject):
                 # 2026-12-29 实测：mic 持续采静音每 40ms 喂 KWS + ASR 唤醒流并
                 # 推理，空闲 CPU 高达约 1.7 核（"快捷方式无响应"根因）。静音门限
                 # 跳过推理：安静房间几乎全静音块 → 空闲 CPU 应骤降。
-                if not self._is_silent_block(block):
+                if self._is_silent_block(block):
+                    self._on_wake_silence(block)
+                else:
+                    # 话语起始：从静音 → 有声音，标记新鲜度（是否紧跟足够静音）
+                    if self._wake_was_silent:
+                        self._wake_utterance_fresh = self._wake_silence_ok
+                        self._wake_silence_ok = False
+                        self._wake_was_silent = False
+                        # 新话语从静音后开始：重置唤醒流，让本句独立分析
+                        self._reset_wake_stream()
+                    self._wake_silence_s = 0.0
                     if self._kws:
                         self._kws.feed(block)
                     # ASR 唤醒检测（自定义唤醒词）：识别 + 拼音模糊匹配
@@ -644,12 +662,41 @@ class VoiceEngine(QObject):
         # 退出前清空
         self._drain_decode()
 
+    def _on_wake_silence(self, block):
+        """worker 线程：空闲期检测到静音块，累积静音时长。
+
+        累积 ≥ WAKE_MIN_SILENCE_SECONDS → 置 _wake_silence_ok，表示下一段话语
+        可视为"新鲜"（紧跟静音）。静音本身不喂 KWS/ASR（静音不可能是唤醒词）。
+        """
+        if block is None or block.size == 0:
+            return
+        self._wake_silence_s += len(block) / float(self.cfg.sample_rate)
+        if self._wake_silence_s >= self.WAKE_MIN_SILENCE_SECONDS:
+            self._wake_silence_ok = True
+        self._wake_was_silent = True
+
+    def _reset_wake_stream(self):
+        """worker 线程：重置唤醒 ASR 流（新话语独立分析）。持锁防并发。"""
+        if self._wake_stream is None:
+            return
+        try:
+            with self._asr.lock:
+                self._asr.recognizer.reset(self._wake_stream)
+        except Exception:
+            pass
+
     def _feed_wake_asr(self, block):
         """worker 线程：空闲时用 ASR 识别 + 拼音模糊匹配自定义唤醒词。
 
         KWS 模型只对出厂训练过的"我说"真实人声可靠；用户自定义词（喵喵/你好等）
         走 ASR 识别（任意中文词都能识别），再用音节级拼音匹配容错同音错字
         （"我说"识别成"或说"仍命中）。命中 → wake_detected（主线程开始听写）。
+
+        静音门控（2026-12-31 修复误触发）：仅当本话语**紧跟足够静音**
+        （_wake_utterance_fresh）才允许命中——真正唤醒词是安静中开口说出的
+        独立语句；连续背景音频（旁侧手机播放视频等）无静音间隙，不会被误触发。
+        话语一旦超出唤醒词音节窗口（未在开头命中），即解除新鲜，防后续长句中
+        的任意"我说"-近音片段被误认。
         """
         if self._wake_stream is None or block is None or block.size == 0:
             return
@@ -666,23 +713,26 @@ class VoiceEngine(QObject):
                 return
         if not txt:
             return
+        # 静音门控：非"紧跟静音的新鲜话语"绝不命中（背景音频防误触发）。
+        if not self._wake_utterance_fresh:
+            if len(txt) >= 20:
+                self._reset_wake_stream()
+            return
         w = wake_match.match_wake(txt, self._wake_words)
         if w:
             print(f"[engine] ASR 唤醒命中: {w!r}（识别 {txt!r}）")
-            try:
-                with self._asr.lock:
-                    self._asr.recognizer.reset(self._wake_stream)
-            except Exception:
-                pass
+            self._wake_utterance_fresh = False   # 已消费
+            self._reset_wake_stream()
             self.wake_detected.emit(w)
             return
+        # 话语已超出唤醒词音节窗口（未在开头命中）→ 解除新鲜，本段不再命中，
+        # 防连续音频（无静音）中后续"我说"-近音片段被误认。
+        max_syl = max((len(wake_match.to_syllables(x or "")) for x in self._wake_words), default=0)
+        if max_syl and len(wake_match.to_syllables(txt)) > max_syl + 1:
+            self._wake_utterance_fresh = False
         # 累积文本过长（非唤醒词长句）→ reset，防无限增长
         if len(txt) >= 20:
-            try:
-                with self._asr.lock:
-                    self._asr.recognizer.reset(self._wake_stream)
-            except Exception:
-                pass
+            self._reset_wake_stream()
 
     def _drain_decode(self):
         """解码待处理块并上抛结果。在 worker 线程调用。"""
@@ -710,6 +760,10 @@ class VoiceEngine(QObject):
             try:
                 found = self._kws.decode_pending()
                 for kw in found:
+                    # 静音门控：KWS 同样只认"紧跟静音的新鲜话语"（防背景音频误触发）
+                    if not self._wake_utterance_fresh:
+                        continue
+                    self._wake_utterance_fresh = False   # 已消费
                     self.wake_detected.emit(kw)
             except Exception as e:
                 print(f"[engine] kws decode error: {e}")
@@ -721,6 +775,10 @@ class VoiceEngine(QObject):
     # 给 ASR（解码块数仅 2），识别残破。server 用同款麦但驱动不同 RMS 更高能过阈。
     # 降到 0.002：弱麦语音(0.004) 可越过，底噪(~0.001) 仍在下方，可区分语音与底噪。
     PAUSE_RMS_THRESH = 0.002
+    # 唤醒词静音门控（2026-12-31）：唤醒词必须紧跟 ≥此秒数 的静音才命中。
+    # 连续背景音频（手机视频等）无静音间隙 → 不满足 → 不误触发听写。
+    # 0.35s：比断句(0.5s)略短，普通"停顿后开口说话"都能满足，又足以挡住连续噪声。
+    WAKE_MIN_SILENCE_SECONDS = 0.35
     # 断句静音阈值：静音持续 ≥0.5s 且之后声音回来 → 视为中间停顿，插入空格。
     PAUSE_SPACE_SECONDS = 0.5
     # 尾字保护：停止前等待"在途尾部音频"入流的最大窗口（秒）。
@@ -1094,6 +1152,13 @@ class VoiceEngine(QObject):
         # 音频分流去 KWS 丢弃（见 _flush_tail_audio docstring）。
         self._flush_tail_audio()
         self._set_state(STATE_IDLE)
+        # 重置唤醒静音门控（2026-12-31）：上次听写/验证残留的静音累积与新鲜度
+        # 会污染下次空闲唤醒判定（如上次结束在连续背景音频中 → _wake_was_silent
+        # 为 False、fresh 残留 → 下次误触发）。回到 IDLE 统一复位。
+        self._wake_silence_s = 0.0
+        self._wake_silence_ok = False
+        self._wake_was_silent = True
+        self._wake_utterance_fresh = False
         # 跨句空格：记录"本次结束时是否处于停顿"，供下一次听写开头补空格。
         # 触发条件：结束时已有 ≥0.5s 静音（端点自动结束/说完停顿后松手）。
         self._carry_space = bool(self._pending_pause) or (
