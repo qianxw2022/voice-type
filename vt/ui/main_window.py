@@ -192,7 +192,7 @@ class MainWindow(QMainWindow):
         self._save_geometry()
         super().hideEvent(event)
 
-    # ---- 菜单栏：文件(手机连接/设置/退出) + 帮助(关于) ----
+    # ---- 菜单栏：文件(手机扫码配对/设置/退出) + 帮助(关于) ----
     def _build_menu(self):
         menubar = self.menuBar()
 
@@ -200,7 +200,8 @@ class MainWindow(QMainWindow):
         a_conn = QAction(tr("手机扫码安装"), self)
         a_conn.triggered.connect(self._show_phone_install)
         file_menu.addAction(a_conn)
-        a_link = QAction(tr("手机连接"), self)
+        # 2026-12-31 用户要求：菜单项「手机连接」→「手机扫码配对」
+        a_link = QAction(tr("手机扫码配对"), self)
         a_link.triggered.connect(self._show_phone_connect)
         file_menu.addAction(a_link)
         a_vp = QAction(tr("声纹注册"), self)
@@ -216,6 +217,11 @@ class MainWindow(QMainWindow):
         a_models = QAction(tr("模型下载"), self)
         a_models.triggered.connect(self._show_model_manager)
         file_menu.addAction(a_models)
+        # 硬件检测（2026-12-31 用户要求）：判断当前硬件适配模型情况并给出建议，
+        # 硬件配置较低时建议只开基本模型（仅保留 ASR）。
+        a_hw = QAction(tr("硬件检测"), self)
+        a_hw.triggered.connect(self._show_hardware_detect)
+        file_menu.addAction(a_hw)
         a_autochk = QAction(tr("开机检查新版本"), self)
         a_autochk.setCheckable(True)
         a_autochk.setChecked(bool(getattr(self.cfg, "auto_check_update", True)))
@@ -260,6 +266,12 @@ class MainWindow(QMainWindow):
             except Exception:
                 manifest = None
         dlg = ModelManageDialog(self.cfg, self, manifest=manifest)
+        dlg.exec()
+
+    # ---- 硬件检测（文件菜单 → 判断硬件适配模型并给出建议，低配只开基本模型）----
+    def _show_hardware_detect(self):
+        from .hardware_detect_dialog import HardwareDetectDialog
+        dlg = HardwareDetectDialog(self.cfg, self)
         dlg.exec()
 
     # ---- 使用手册（帮助菜单 → 富文本手册窗口：目录 + 正文）----
@@ -352,50 +364,12 @@ class MainWindow(QMainWindow):
 
         dlg.exec()
 
-    # ---- 手机连接（文件菜单 → 弹出窗口显示二维码 + 提示）----
+    # ---- 手机连接（文件菜单 → 弹出二维码窗口：手机扫一扫自动配对）----
+    # 2026-12-31 抽到 phone_connect_dialog.show_phone_connect；二维码编码本机 WS 地址，
+    # 手机「手机麦克风」扫码后自动连入并广播音频；手机连上后本窗口自动关闭回主界面。
     def _show_phone_connect(self):
-        dlg = QDialog(self)
-        dlg.setWindowTitle("手机连接")
-        dlg.setMinimumWidth(360)
-        lay = QVBoxLayout(dlg)
-
-        top = QHBoxLayout()
-        qr_label = QLabel("二维码")
-        qr_label.setFixedSize(140, 140)
-        qr_label.setAlignment(Qt.AlignCenter)
-        qr_label.setStyleSheet("border:1px solid #ccc;")
-        top.addWidget(qr_label, 0)
-
-        info = QVBoxLayout()
-        ip = server.get_lan_ip()
-        http_port = getattr(self.cfg, "http_port", 8091)
-        payload = f"http://{ip}:{http_port}"
-        ws_url = f"ws://{ip}:{self.cfg.ws_port}"
-        ws_label = QLabel(f"电脑地址：{ws_url}\n电脑端下载页：{payload}")
-        ws_label.setWordWrap(True)
-        tip = QLabel("本页只提供电脑端安装包下载。\n手机端 APK 请用「文件 → 手机扫码安装」：\n那里二维码直接指向 APK，局域网内扫码即装。")
-        tip.setWordWrap(True)
-        tip.setStyleSheet("color:#888;")
-        info.addWidget(ws_label)
-        info.addWidget(tip)
-        info.addStretch(1)
-        top.addLayout(info, 1)
-        lay.addLayout(top)
-
-        close_btn = QPushButton(tr("关闭"))
-        close_btn.clicked.connect(dlg.accept)
-        lay.addWidget(close_btn, 0, Qt.AlignRight)
-
-        try:
-            pix = qr.make_qr_pixmap(payload)
-            # 同「手机扫码安装」：标签随码定尺，固定 140px 会裁剪二维码
-            # 导致手机扫描无效（2026-12-17 实测解码失败）
-            qr_label.setFixedSize(pix.width() + 8, pix.height() + 8)
-            qr_label.setPixmap(pix)
-        except Exception:
-            qr_label.setText(tr("二维码失败"))
-
-        dlg.exec()
+        from .phone_connect_dialog import show_phone_connect
+        show_phone_connect(self.cfg, self.engine, self)
 
     def closeEvent(self, event):
         # 关闭主窗口 → 隐藏回浮窗（程序常驻，不退出）；退出走菜单「文件→退出」
