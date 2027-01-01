@@ -24,6 +24,7 @@ import os
 import shutil
 import threading
 import zipfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -35,6 +36,7 @@ from .i18n import tr
 MANIFEST_NAME = "models_manifest.json"
 _DL_DIR_NAME = ".downloads"
 _CHUNK = 256 * 1024
+_CHUNK_WORKERS = max(1, min(8, int(os.environ.get("VT_CHUNK_WORKERS", "4") or 4)))  # 分卷并发数
 
 
 class Cancelled(Exception):
@@ -386,29 +388,58 @@ def download_and_install(specs, base_url, on_progress=None, cancel=None):
                 on_progress(_base + n, total, tr(_label))
 
         if chunks:
-            # 分卷下载（如 Gitee 发行版附件单文件上限 100MB）：逐卷下载+校验，再按序拼接成原 zip
-            cdone = 0
-            for idx, c in enumerate(chunks, 1):
+            # 分卷下载（如 Gitee 发行版附件单文件上限 100MB）：多卷并发下载 + 逐卷校验，再按序拼接成原 zip
+            nch = len(chunks)
+            stop = threading.Event()
+
+            class _Flag:
+                def is_set(self):
+                    return stop.is_set() or (cancel is not None and cancel.is_set())
+
+            prog = {i: 0 for i in range(1, nch + 1)}
+            plock = threading.Lock()
+
+            def _creport(idx, n, clabel):
+                if on_progress:
+                    with plock:
+                        prog[idx] = n
+                        d = base_done + sum(prog.values())
+                    on_progress(d, total, clabel)
+
+            def _chunk_job(idx, c):
                 if cancel is not None and cancel.is_set():
                     raise Cancelled()
+                if stop.is_set():
+                    raise RuntimeError(tr("下载已中止"))
                 cfile = c.get("file") or f"{fname}.{idx:03d}"
                 curl = c.get("url") or f"{base_url}/{cfile}"
                 csize = int(c.get("size") or 0)
                 cpath = _dl_dir() / cfile
-                clabel = tr(spec.title) + tr("（分卷 %d/%d）") % (idx, len(chunks))
-
-                def _creport(n, _base=base_done + cdone, _label=clabel):
-                    if on_progress:
-                        on_progress(_base + n, total, tr(_label))
-
-                _download_file(curl, cpath, csize, on_bytes=_creport, cancel=cancel)
+                clabel = tr(spec.title) + tr("（分卷 %d/%d）") % (idx, nch)
+                _download_file(curl, cpath, csize,
+                               on_bytes=lambda n, _i=idx, _l=clabel: _creport(_i, n, _l),
+                               cancel=_Flag())
                 cwant = (c.get("sha256") or "").lower()
-                if cwant:
-                    if sha256_file(cpath) != cwant:
-                        cpath.unlink(missing_ok=True)
-                        raise RuntimeError(tr("%s 校验失败（分卷 %d sha256 不匹配），请重试")
-                                           % (tr(spec.title), idx))
-                cdone += csize
+                if cwant and sha256_file(cpath) != cwant:
+                    cpath.unlink(missing_ok=True)
+                    raise RuntimeError(tr("%s 校验失败（分卷 %d sha256 不匹配），请重试")
+                                       % (tr(spec.title), idx))
+                return csize
+
+            workers = min(_CHUNK_WORKERS, nch)
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = [ex.submit(_chunk_job, idx, c) for idx, c in enumerate(chunks, 1)]
+                for f in as_completed(futs):
+                    try:
+                        f.result()
+                    except Exception:
+                        stop.set()
+                        for g in futs:
+                            g.cancel()
+                        if cancel is not None and cancel.is_set():
+                            raise Cancelled()
+                        raise
+            cdone = sum(prog.values())
             if on_progress:
                 on_progress(base_done + cdone, total, tr(spec.title) + tr("（合并中）"))
             assembling = _dl_dir() / (fname + ".join")

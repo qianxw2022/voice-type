@@ -586,6 +586,7 @@ EN = {
     "%s 校验失败（sha256 不匹配），请重试": "%s verification failed (sha256 mismatch), please retry",
     "（分卷 %d/%d）": " (part %d/%d)",
     "（合并中）": " (assembling)",
+    "下载已中止": "Download aborted",
     "%s 校验失败（分卷 %d sha256 不匹配），请重试": "%s verification failed (part %d sha256 mismatch), please retry",
     "    约 %d MB": "    ~%d MB",
 
