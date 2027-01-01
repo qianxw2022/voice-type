@@ -27,6 +27,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from . import paths
+from .i18n import tr
 
 MANIFEST_NAME = "models_manifest.json"
 _DL_DIR_NAME = ".downloads"
@@ -200,13 +201,13 @@ def fetch_manifest(base_url, timeout=20):
         with urlopen(req, timeout=timeout) as resp:
             data = resp.read()
     except HTTPError as e:
-        raise RuntimeError(f"无法获取模型清单（HTTP {e.code}）：{url}") from e
+        raise RuntimeError(tr("无法获取模型清单（HTTP %s）：%s") % (e.code, url)) from e
     except URLError as e:
-        raise RuntimeError(f"无法连接模型服务器：{e.reason}\n地址：{base_url}") from e
+        raise RuntimeError(tr("无法连接模型服务器：%s\n地址：%s") % (e.reason, base_url)) from e
     try:
         return json.loads(data.decode("utf-8"))
     except Exception as e:
-        raise RuntimeError(f"模型清单格式错误：{url}") from e
+        raise RuntimeError(tr("模型清单格式错误：%s") % url) from e
 
 
 def sha256_file(path):
@@ -256,9 +257,9 @@ def _download_file(url, dest, expected_size=0, on_bytes=None, cancel=None):
             have = 0
             resp = urlopen(Request(url, headers={"User-Agent": "voice_type/1.0"}), timeout=30)
         else:
-            raise RuntimeError(f"下载失败（HTTP {e.code}）：{url}") from e
+            raise RuntimeError(tr("下载失败（HTTP %s）：%s") % (e.code, url)) from e
     except URLError as e:
-        raise RuntimeError(f"下载失败：{e.reason}\n地址：{url}") from e
+        raise RuntimeError(tr("下载失败：%s\n地址：%s") % (e.reason, url)) from e
 
     status = getattr(resp, "status", 200)
     if status != 206:      # 服务器不支持 Range → 从头写
@@ -279,7 +280,7 @@ def _download_file(url, dest, expected_size=0, on_bytes=None, cancel=None):
     resp.close()
 
     if expected_size and done != expected_size:
-        raise RuntimeError(f"文件大小不符：期望 {expected_size} 字节，实际 {done} 字节")
+        raise RuntimeError(tr("文件大小不符：期望 %d 字节，实际 %d 字节") % (expected_size, done))
     os.replace(part, dest)
     return done
 
@@ -301,7 +302,7 @@ def _install_zip(zip_path, spec, cancel=None):
                 target = (tmp / name).resolve()
                 # 防目录穿越
                 if tmp_root not in target.parents and target != tmp_root:
-                    raise RuntimeError(f"压缩包路径非法：{name}")
+                    raise RuntimeError(tr("压缩包路径非法：%s") % name)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with z.open(info) as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst, _CHUNK)
@@ -310,7 +311,7 @@ def _install_zip(zip_path, spec, cancel=None):
 
         lack = [p for p in spec.checks if not any(tmp.glob(p))]
         if lack:
-            raise RuntimeError(f"模型文件不完整（缺少 {', '.join(lack)}），请重试")
+            raise RuntimeError(tr("模型文件不完整（缺少 %s），请重试") % ", ".join(lack))
 
         target = spec_dir(spec)
         backup = paths.MODELS_DIR / (spec.key + ".old")
@@ -338,7 +339,7 @@ def download_and_install(specs, base_url, on_progress=None, cancel=None):
     """
     base_url = (base_url or "").rstrip("/")
     if not base_url:
-        raise RuntimeError("未配置模型服务器地址（models_base_url）")
+        raise RuntimeError(tr("未配置模型服务器地址（models_base_url）"))
     if not specs:
         return []
 
@@ -348,7 +349,7 @@ def download_and_install(specs, base_url, on_progress=None, cancel=None):
     for spec in specs:
         entry = entries.get(spec.key)
         if not entry:
-            raise RuntimeError(f"模型服务器清单里没有：{spec.key}")
+            raise RuntimeError(tr("模型服务器清单里没有：%s") % spec.key)
         jobs.append((spec, entry))
 
     total = sum(int(e.get("size") or 0) for _, e in jobs)
@@ -365,25 +366,25 @@ def download_and_install(specs, base_url, on_progress=None, cancel=None):
 
         def _report(n, _base=base_done, _label=spec.title):
             if on_progress:
-                on_progress(_base + n, total, _label)
+                on_progress(_base + n, total, tr(_label))
 
         _download_file(url, zip_path, size, on_bytes=_report, cancel=cancel)
 
         want = (entry.get("sha256") or "").lower()
         if want:
             if on_progress:
-                on_progress(base_done + size, total, f"{spec.title}（校验中）")
+                on_progress(base_done + size, total, tr(spec.title) + tr("（校验中）"))
             got = sha256_file(zip_path)
             if got != want:
                 zip_path.unlink(missing_ok=True)
-                raise RuntimeError(f"{spec.title} 校验失败（sha256 不匹配），请重试")
+                raise RuntimeError(tr("%s 校验失败（sha256 不匹配），请重试") % tr(spec.title))
 
         _install_zip(zip_path, spec, cancel=cancel)
         zip_path.unlink(missing_ok=True)
         installed.append(spec)
         base_done += size
         if on_progress:
-            on_progress(base_done, total, spec.title)
+            on_progress(base_done, total, tr(spec.title))
 
     return installed
 

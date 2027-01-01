@@ -4,15 +4,22 @@ models_dist/
 build/
 dist/
 installer/output/
+installer/output-cn/
+installer/output-intl/
+domestic_cn/
+models_dist_zh/
 .venv-build/
 __pycache__/
 *.pyc
 *.bak
+*.bak*
 logs/
 
 # ---- 发布脚本（含敏感令牌，禁止上传）----
 _publish_create_repo.py
 _git_push.ps1
+_git_push_direct.ps1
+_api_upload.py
 
 # ---- 用户数据/日志/凭据 ----
 *.log

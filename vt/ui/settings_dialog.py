@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import Config
+from ..i18n import tr
 from ..version import APP_VERSION
 from .settings_form import SettingsForm
 
@@ -15,7 +16,7 @@ class VoiceSettingsDialog(QDialog):
         super().__init__(parent)
         self.cfg = cfg
         self.engine = engine
-        self.setWindowTitle(f"VT·语音输入法  {APP_VERSION}")
+        self.setWindowTitle(f"{tr('VT·语音输入法')}  {APP_VERSION}")
         self.setMinimumSize(460, 520)
         self._restore_geometry()
 
@@ -27,12 +28,12 @@ class VoiceSettingsDialog(QDialog):
 
         # 最后一排按钮，右对齐：取消 | 退出 | 隐藏界面（设置改动即自动保存，无保存按钮）
         btn_row = QHBoxLayout()
-        cancel_btn = QPushButton("取消")
+        cancel_btn = QPushButton(tr("取消"))
         cancel_btn.clicked.connect(self.reject)
-        exit_btn = QPushButton("退出")
+        exit_btn = QPushButton(tr("退出"))
         exit_btn.setMinimumHeight(34)
         exit_btn.clicked.connect(self._exit_app)
-        hide_btn = QPushButton("隐藏界面")
+        hide_btn = QPushButton(tr("隐藏界面"))
         hide_btn.setMinimumHeight(34)
         hide_btn.clicked.connect(self._hide_interface)
         btn_row.addStretch(1)          # 弹性在前 → 整排按钮右对齐

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import paths
+from .. import i18n
 from ..config import Config
 from ..i18n import tr
 
@@ -47,15 +48,15 @@ class SettingsForm(QWidget):
         # 来（input_source="phone"，手机经 WS 推流）。与「网络」底层同源，仅入口不同，
         # 二者互斥、勾其一；phone_via 记录勾的是哪个，供 refresh 还原显示。
         self.mobile_chk = QCheckBox(tr("手机"))
-        self.mobile_chk.setToolTip(
+        self.mobile_chk.setToolTip(tr(
             "手机当麦克风：手机连上后说话，文字注入本机输入框。\n"
-            "勾选后输入音源从手机来（与「网络」同为一路音源，二者勾其一）。")
+            "勾选后输入音源从手机来（与「网络」同为一路音源，二者勾其一）。"))
         self.phone_chk = QCheckBox(tr("网络"))
-        self.phone_chk.setToolTip(
+        self.phone_chk.setToolTip(tr(
             "网络：接收网络音频流（WebSocket 端口 8090）注入文字，本机不采集麦克风。\n"
             "适合远程/异地语音输入：别的电脑（或手机）把音频经 WS 推过来，"
             "本机识别后注入当前输入框。\n"
-            "新机器只需装好 vt 并勾选此项即可当接收端。")
+            "新机器只需装好 vt 并勾选此项即可当接收端。"))
         self.vp_chk = QCheckBox(tr("声纹识别"))
         self.vp_status = QLabel()   # 注册状态标记：✓已注册 / ✗未注册
         self.sub_chk = QCheckBox(tr("字幕"))
@@ -106,10 +107,10 @@ class SettingsForm(QWidget):
         self.whitelist_chk = QCheckBox(tr("同音字纠错（识别出同音字时优先用白名单里的写法）"))
         self.whitelist_tone_chk = QCheckBox(tr("声调一致（只有声调也相同才替换，更保守）"))
         self.whitelist_btn = QPushButton(tr("管理白名单…"))
-        self.whitelist_btn.setToolTip(
+        self.whitelist_btn.setToolTip(tr(
             "打开白名单管理窗口：加入 / 删除 / 批量导入 / 导出。\n"
             "例：加入「重新」后，说出来的「冲薪 / 中芯」都会变成「重新」。\n"
-            "词表存在用户数据目录，可随时增删，也支持直接用记事本编辑。")
+            "词表存在用户数据目录，可随时增删，也支持直接用记事本编辑。"))
         wl_form.addRow("", self.whitelist_chk)
         wl_form.addRow("", self.whitelist_tone_chk)
         wl_form.addRow("", self.whitelist_btn)
@@ -121,19 +122,19 @@ class SettingsForm(QWidget):
         key_form = QFormLayout(key_box)
         self.hotkey_toggle = QLineEdit()
         self.hotkey_toggle.setPlaceholderText(tr("如 F2,F3,F4（多个用逗号或空格分隔）"))
-        self.hotkey_toggle.setToolTip(
+        self.hotkey_toggle.setToolTip(tr(
             "可同时注册多个快捷键（逗号或空格分隔），如 F2,F3,F4。\n"
             "某软件里 F2 冲突时，可立即改用 F3/F4，不必重进设置重设。\n"
             "每个键都是「按住说话」：按下开始听写、松开停止并注入。"
-        )
+        ))
         self.wake_words = QLineEdit()
         # 唤醒词：任选一个或自己输入（实际识别由模型 keywords.txt 词表决定）
         self.wake_words.setPlaceholderText(tr("任选一个或自己输入一个唤醒词"))
-        self.wake_words.setToolTip(
+        self.wake_words.setToolTip(tr(
             "任选一个或自己输入一个唤醒词（空格分隔，可多个）。\n"
             "任意中文词都可以（ASR 唤醒识别，拼音容错）；默认「我说」。\n"
             "设置后即生效，说该词即可唤醒听写。"
-        )
+        ))
         self.enable_kws = QCheckBox(tr("启用语音唤醒"))
         key_form.addRow(tr("激活快捷键（可多个）："), self.hotkey_toggle)
         key_form.addRow(tr("唤醒词："), self.wake_words)
@@ -147,10 +148,10 @@ class SettingsForm(QWidget):
         self.tail_delay_spin.setSingleStep(0.5)
         self.tail_delay_spin.setDecimals(1)
         self.tail_delay_spin.setSuffix(tr(" 秒"))
-        self.tail_delay_spin.setToolTip(
+        self.tail_delay_spin.setToolTip(tr(
             "语音结束后的补静音秒数（决定末尾字是否完整识别）。\n"
             "实测低于 2.5 秒会丢尾字，故下限 2.0；默认 3.0 最稳。\n"
-            "2.5~3.0 稳妥且较快；再大只更慢不会更准。")
+            "2.5~3.0 稳妥且较快；再大只更慢不会更准。"))
         key_form.addRow(tr("语音结束后延时："), self.tail_delay_spin)
         lay.addWidget(key_box)
 
@@ -159,12 +160,17 @@ class SettingsForm(QWidget):
         other_form = QFormLayout(other_box)
         self.inject_enter = QCheckBox(tr("听写结束自动回车"))
         self.live_out = QCheckBox(tr("流式输出"))
-        self.live_out.setToolTip("勾选后边说边把文字实时注入目标应用；不勾选则听写结束后一次性注入")
+        self.live_out.setToolTip(tr("勾选后边说边把文字实时注入目标应用；不勾选则听写结束后一次性注入"))
         # 开机启动（2026-12-21）：写入 HKCU Run，登录 Windows 后自动启动
         self.autostart_chk = QCheckBox(tr("开机启动"))
-        self.autostart_chk.setToolTip(
+        self.autostart_chk.setToolTip(tr(
             "勾选后电脑开机登录 Windows 自动启动本程序（写入当前用户启动项，"
-            "不需要管理员权限）。\n取消勾选即移除启动项。")
+            "不需要管理员权限）。\n取消勾选即移除启动项。"))
+        # 双语界面开关（2027-01-01）：勾选=English，取消=中文；写入 cfg.ui_lang，
+        # 切换后 i18n.set_language 立即生效，重启程序后全部界面按新语言重建。
+        self.lang_chk = QCheckBox(tr("英文界面"))
+        self.lang_chk.setToolTip(tr("勾选=英文界面，取消=中文界面（切换后重启程序生效）"))
+        other_form.addRow("", self.lang_chk)
         other_form.addRow("", self.autostart_chk)
         other_form.addRow("", self.live_out)
         other_form.addRow("", self.inject_enter)
@@ -180,11 +186,11 @@ class SettingsForm(QWidget):
         复选框/下拉用即时信号；文本框用 editingFinished（回车或失焦才算改完，
         避免逐字输入时反复重建唤醒词/KWS）。
         """
-        for _chk in (self.voice_chk, self.mic_chk, self.phone_chk,
+        for _chk in (self.voice_chk, self.mic_chk, self.mobile_chk, self.phone_chk,
                      self.vp_chk, self.sub_chk, self.bilingual_chk, self.semantic_chk,
                      self.punct_chk, self.enable_kws, self.inject_enter,
                      self.live_out, self.whitelist_chk,
-                      self.whitelist_tone_chk, self.autostart_chk):
+                      self.whitelist_tone_chk, self.autostart_chk, self.lang_chk):
             _chk.toggled.connect(lambda _on: self.save())
         self.asr_combo.currentIndexChanged.connect(lambda _i: self.save())
         self.acc_combo.currentIndexChanged.connect(lambda _i: self.save())
@@ -221,6 +227,7 @@ class SettingsForm(QWidget):
             self.inject_enter.setChecked(c.inject_enter_on_finish)
             self.live_out.setChecked(c.live_inject_ui)
             self.autostart_chk.setChecked(bool(getattr(c, "autostart", False)))
+            self.lang_chk.setChecked(i18n.language() == "en")
             self.tail_delay_spin.setValue(float(c.tail_silence_seconds))
         finally:
             self._loading = False
@@ -257,7 +264,7 @@ class SettingsForm(QWidget):
         self.vp_status.setText("✓" if reg else "✗")
         self.vp_status.setStyleSheet(
             "color:#ffffff; font-weight:bold; font-size:15px;")
-        self.vp_status.setToolTip("已注册声纹" if reg else "未注册声纹（请到 文件→声纹注册）")
+        self.vp_status.setToolTip(tr("已注册声纹") if reg else tr("未注册声纹（请到 文件→声纹注册）"))
 
     @staticmethod
     def _parse_keys(text: str):
@@ -318,6 +325,7 @@ class SettingsForm(QWidget):
         c.inject_enter_on_finish = self.inject_enter.isChecked()
         c.live_inject_ui = self.live_out.isChecked()
         c.autostart = self.autostart_chk.isChecked()
+        c.ui_lang = "en" if self.lang_chk.isChecked() else "zh"
         # 内部引擎开关恒为默认 True（不暴露给 UI）。2026-12-03：配置文件里
         # 残留的 live_inject=false 会让「流式输出」复选框勾了也不生效（引擎
         # 条件是 live_inject and live_inject_ui），保存设置时一并复位。
@@ -328,6 +336,17 @@ class SettingsForm(QWidget):
         except Exception:
             c.tail_silence_seconds = 3.0
         c.save()
+        # 双语界面（2027-01-01）：切换「英文界面」复选框 → 立即设定语言（新开窗口即新语言），
+        # 已创建的主界面/浮窗在重启程序后按新语言重建，故提示重启。
+        if c.ui_lang != (old.get("ui_lang") or ""):
+            _prev_lang = i18n.language()
+            i18n.set_language(c.ui_lang)
+            if i18n.language() != _prev_lang:
+                try:
+                    QMessageBox.information(
+                        self, tr("界面语言"), tr("界面语言已切换，重启程序后生效。"))
+                except Exception:
+                    pass
         # 开机启动（2026-12-21）：勾选状态变化 → 立即写/删 HKCU Run 启动项。
         # 写失败时回滚勾选框与配置并弹窗，保证 勾选框 = 配置 = 注册表 三者一致。
         if c.autostart != old.get("autostart"):
@@ -346,7 +365,7 @@ class SettingsForm(QWidget):
                     self.autostart_chk.setChecked(c.autostart)
                 finally:
                     self._loading = False
-                QMessageBox.warning(self, "开机启动", f"设置开机启动失败：{_msg}")
+                QMessageBox.warning(self, tr("开机启动"), tr("设置开机启动失败：%s") % _msg)
         # 激活快捷键变化 → 立即重新挂钩子（否则新旧键同时失效，2026-11-28）
         new_hotkey = tuple(k.lower() for k in c.hotkey_toggles)
         if old_hotkey != new_hotkey:
@@ -368,9 +387,9 @@ class SettingsForm(QWidget):
             try:
                 _ok, _unsup = self.engine.set_wake_words(c.wake_words)
                 if _unsup:
-                    QMessageBox.warning(self, "部分唤醒词模型不支持",
-                        "以下唤醒词模型暂不支持（已保存但不生效）：" + "、".join(_unsup)
-                        + "\n\n可用：我说 / isay / 喵喵（可在输入框选一个或自己输入）。")
+                    QMessageBox.warning(self, tr("部分唤醒词模型不支持"),
+                        tr("以下唤醒词模型暂不支持（已保存但不生效）：") + "、".join(_unsup)
+                        + tr("\n\n可用：我说 / isay / 喵喵（可在输入框选一个或自己输入）。"))
             except Exception:
                 pass
         # 音频输入源即时生效（本机mic / 网络 二选一）
@@ -397,7 +416,7 @@ class SettingsForm(QWidget):
                 or c.bilingual != old_bilingual):
             ok, msg = self.engine.set_asr_model(c.asr_model, c.asr_accurate)
             if not ok:
-                QMessageBox.warning(self, "模型切换失败", msg)
+                QMessageBox.warning(self, tr("模型切换失败"), msg)
 
     def _open_whitelist(self):
         """打开同音字白名单管理窗口（加入/删除/导入/导出，改动即时生效）。"""
@@ -407,4 +426,4 @@ class SettingsForm(QWidget):
             # 词表是同一个单例，窗口里的增删即时生效，无需重启/重载
             dlg.exec()
         except Exception as e:
-            QMessageBox.warning(self, "同音字白名单", f"打开失败：{e}")
+            QMessageBox.warning(self, tr("同音字白名单"), tr("打开失败：%s") % e)

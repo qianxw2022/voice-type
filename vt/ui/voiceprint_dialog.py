@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from ..config import Config
 from .. import speaker as spk
+from ..i18n import tr
 
 
 class VoicePrintDialog(QDialog):
@@ -29,7 +30,7 @@ class VoicePrintDialog(QDialog):
         self._busy = False
         self._reg_dir = None
 
-        self.setWindowTitle("声纹注册")
+        self.setWindowTitle(tr("声纹注册"))
         self.setMinimumWidth(420)
         self._build()
         self._done.connect(self._on_seg_done)
@@ -50,13 +51,12 @@ class VoicePrintDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
 
-        tip = QLabel("请清晰、自然朗读以下句子（每段 "
-                     + str(spk.REGISTER_SEC) + " 秒，共 "
-                     + str(spk.MIN_SEGMENTS) + " 段）：")
+        tip = QLabel(tr("请清晰、自然朗读以下句子（每段 %d 秒，共 %d 段）：")
+                     % (spk.REGISTER_SEC, spk.MIN_SEGMENTS))
         tip.setWordWrap(True)
         lay.addWidget(tip)
 
-        script = QLabel(spk.REGISTER_SCRIPT)
+        script = QLabel(tr(spk.REGISTER_SCRIPT))
         script.setObjectName("vp_script")
         script.setWordWrap(True)
         lay.addWidget(script)
@@ -66,10 +66,10 @@ class VoicePrintDialog(QDialog):
         lay.addWidget(self.msg)
 
         row = QHBoxLayout()
-        self.btn_primary = QPushButton("开始录音（" + str(spk.REGISTER_SEC) + " 秒）")
+        self.btn_primary = QPushButton(tr("开始录音（%d 秒）") % spk.REGISTER_SEC)
         self.btn_primary.setMinimumHeight(34)
         self.btn_primary.clicked.connect(self._on_primary)
-        self.btn_secondary = QPushButton("关闭")
+        self.btn_secondary = QPushButton(tr("关闭"))
         self.btn_secondary.setMinimumHeight(34)
         self.btn_secondary.clicked.connect(self._on_secondary)
         row.addStretch(1)
@@ -86,17 +86,17 @@ class VoicePrintDialog(QDialog):
     def _refresh(self):
         n = len(self.recorded)
         if self._recording:
-            self.msg.setText(f"● 正在录音… 第 {n + 1} 段（请清晰朗读）")
+            self.msg.setText(tr("● 正在录音… 第 %d 段（请清晰朗读）") % (n + 1))
         elif self._is_full():
-            self.msg.setText(f"{n} 段已录齐，点「完成注册」")
+            self.msg.setText(tr("%d 段已录齐，点「完成注册」") % n)
         else:
-            self.msg.setText(f"{n} / {spk.MIN_SEGMENTS} 段已录（每段 "
-                             f"{spk.REGISTER_SEC} 秒）\n请朗读上方文本，避免环境噪声")
+            self.msg.setText(tr("%d / %d 段已录（每段 %d 秒）\n请朗读上方文本，避免环境噪声")
+                             % (n, spk.MIN_SEGMENTS, spk.REGISTER_SEC))
         self.btn_primary.setEnabled(not (self._recording or self._busy))
         self.btn_secondary.setEnabled(not (self._recording or self._busy))
-        self.btn_primary.setText("完成注册" if self._is_full()
-                                 else "开始录音（" + str(spk.REGISTER_SEC) + " 秒）")
-        self.btn_secondary.setText("取消（清除已录）" if n > 0 else "关闭")
+        self.btn_primary.setText(tr("完成注册") if self._is_full()
+                                 else tr("开始录音（%d 秒）") % spk.REGISTER_SEC)
+        self.btn_secondary.setText(tr("取消（清除已录）") if n > 0 else tr("关闭"))
 
     # ---- 按钮 ----
     def _on_primary(self):
@@ -153,7 +153,7 @@ class VoicePrintDialog(QDialog):
             from pathlib import Path
             self.recorded.append(Path(path))
         else:
-            QMessageBox.warning(self, "录音无效", "该段无效（语音过短或设备异常），请重录")
+            QMessageBox.warning(self, tr("录音无效"), tr("该段无效（语音过短或设备异常），请重录"))
         self._refresh()
 
     # ---- 完成注册 ----
@@ -171,10 +171,10 @@ class VoicePrintDialog(QDialog):
     def _on_reg_done(self, ok, msg):
         self._busy = False
         if ok:
-            QMessageBox.information(self, "声纹注册", msg + "\n听写前将验证说话人身份。")
+            QMessageBox.information(self, tr("声纹注册"), msg + tr("\n听写前将验证说话人身份。"))
             self.accept()
         else:
-            QMessageBox.warning(self, "声纹注册失败", msg)
+            QMessageBox.warning(self, tr("声纹注册失败"), msg)
             self._refresh()
 
 

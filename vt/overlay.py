@@ -8,6 +8,7 @@ from PySide6.QtGui import QPainter, QColor, QFont, QIcon, QPixmap, QPen
 from PySide6.QtWidgets import QWidget, QApplication, QMenu
 
 from .config import Config
+from .i18n import tr
 
 
 class OverlayWindow(QWidget):
@@ -109,15 +110,15 @@ class OverlayWindow(QWidget):
         """
         menu = QMenu(self)
         # 合并：暂停 / 启用 二合一，按当前 _paused 状态切换
-        label = "启用" if self._paused else "暂停"
+        label = tr("启用") if self._paused else tr("暂停")
         act_toggle = menu.addAction(label)
         act_toggle.triggered.connect(lambda: self._set_paused(not self._paused))
-        act_set = menu.addAction("设置")     # 设置 = 打开主界面（设置窗口）
+        act_set = menu.addAction(tr("设置"))     # 设置 = 打开主界面（设置窗口）
         act_set.triggered.connect(self.open_main.emit)
         menu.addSeparator()
-        act_restart = menu.addAction("重启")        # 2026-12-22 新增
+        act_restart = menu.addAction(tr("重启"))        # 2026-12-22 新增
         act_restart.triggered.connect(self.restart_request.emit)
-        act_quit = menu.addAction("退出")
+        act_quit = menu.addAction(tr("退出"))
         # 走 quit_request 信号 → main.py 接到 MainWindow._exit_app（关模态框 + 2 秒兜底 +
         # os._exit）。原先直连 QApplication.instance().quit()，在存在窗口模态对话框时
         # Qt 会推迟 aboutToQuit，导致 cleanup 不执行、进程退不掉（2026-11-24 实测）。
@@ -136,8 +137,8 @@ class OverlayWindow(QWidget):
         否则浮窗会残留红色斜杠、右键菜单仍显示「启用」。
         """
         self._paused = bool(paused)
-        self.setToolTip("VT·语音输入法 · 已暂停（右键「暂停/启用」切换）" if self._paused
-                        else "VT·语音输入法 · 听写中可用")
+        self.setToolTip(tr("VT·语音输入法 · 已暂停（右键「暂停/启用」切换）") if self._paused
+                        else tr("VT·语音输入法 · 听写中可用"))
         print(f"[overlay] {'暂停（暂停运行，程序常驻）' if self._paused else '启用（恢复听写）'}")
         self.update()   # 立即重绘，图标加/去红色斜杠
 

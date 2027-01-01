@@ -5,7 +5,7 @@
 「文件 → 手机连接」显示二维码。浮窗为主入口（双击打开本窗口）。
 关闭 = 隐藏回浮窗（程序常驻）；退出走菜单「文件 → 退出」。
 """
-from PySide6.QtCore import Qt, QByteArray
+from PySide6.QtCore import Qt, QByteArray, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
@@ -21,6 +21,9 @@ from .settings_form import SettingsForm
 
 
 class MainWindow(QMainWindow):
+    # 2027-01-01：手机连上（WS 线程）→ 排队到 UI 线程 → 自动勾选「手机」复选框
+    sig_phone_connected = Signal()
+
     def __init__(self, cfg: Config, engine):
         super().__init__()
         self.cfg = cfg
@@ -30,6 +33,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._build_menu()
         self._restore_geometry()
+        self.sig_phone_connected.connect(self._on_phone_paired)
 
     # ---- 设置页（第一排三复选框 + 模型 + 快捷键与唤醒）----
     def _build_ui(self):
@@ -42,9 +46,10 @@ class MainWindow(QMainWindow):
         self.form = SettingsForm(self.cfg, self.engine)
         lay.addWidget(self.form, 1)
 
-        # 最后一排按钮，两端对齐：手机端安装 | 退出 | 隐藏界面(右)
+        # 最后一排按钮，两端对齐：退出 | 隐藏界面(右)
         # 设置项改动即自动保存，不再需要点保存按钮（2026-11-23 起）
         # 「强制更新」2026-12-05 从本排删除，移至「文件」菜单（用户要求）。
+        # 「手机端安装」2027-01-01 从本排删除，移至「文件」菜单（已有「手机扫码安装」，重复）。
         btn_row = QHBoxLayout()
         exit_btn = QPushButton(tr("退出"))
         exit_btn.setMinimumHeight(36)
@@ -52,11 +57,7 @@ class MainWindow(QMainWindow):
         hide_btn = QPushButton(tr("隐藏界面"))
         hide_btn.setMinimumHeight(36)
         hide_btn.clicked.connect(self._hide_interface)
-        phone_btn = QPushButton(tr("手机端安装"))
-        phone_btn.setMinimumHeight(36)
-        phone_btn.clicked.connect(self._show_phone_install)
         btn_row.addStretch(1)                      # 中间弹性 → 两端对齐，并与其他按钮分开
-        btn_row.addWidget(phone_btn)
         btn_row.addWidget(exit_btn)
         btn_row.addWidget(hide_btn)
         lay.addLayout(btn_row)
@@ -70,7 +71,7 @@ class MainWindow(QMainWindow):
             self._force_updater.force_result.connect(self._on_force_result)
             def _on_force_state(s):
                 # 升级/下载失败时恢复菜单项，允许重试（成功则程序随即退出，无需恢复）
-                if "失败" in s:
+                if tr("失败") in s or "失败" in s:
                     self.force_action.setEnabled(True)
                     self.force_action.setText(tr("强制更新"))
                 else:
@@ -86,12 +87,12 @@ class MainWindow(QMainWindow):
         """强制更新结果：开始重装→后台下载安装（程序将退出重启）；失败→恢复菜单项。"""
         if is_new:
             v = latest or current
-            self.force_action.setText(tr("正在重装 v%s…") % v if v else "正在重装…")
+            self.force_action.setText(tr("正在重装 v%s…") % v if v else tr("正在重装…"))
             return
         self.force_action.setEnabled(True)
         self.force_action.setText(tr("强制更新"))
-        QMessageBox.information(self, "强制更新失败",
-                                "未能获取版本信息，未执行重装。请检查网络后重试。")
+        QMessageBox.information(self, tr("强制更新失败"),
+                                tr("未能获取版本信息，未执行重装。请检查网络后重试。"))
 
     def _exit_app(self):
         """真实退出程序（点「退出」按钮，与「隐藏界面」是两回事）。
@@ -287,8 +288,8 @@ class MainWindow(QMainWindow):
             from .. import speaker as spk
             if spk.SpeakerVerifier.get().is_registered():
                 ret = QMessageBox.question(
-                    self, "声纹注册",
-                    "您已注册过声纹。\n是否重新注册并覆盖旧的声纹？",
+                    self, tr("声纹注册"),
+                    tr("您已注册过声纹。\n是否重新注册并覆盖旧的声纹？"),
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
                 if ret != QMessageBox.Yes:
                     return   # 用户取消 → 不重新注册
@@ -311,20 +312,20 @@ class MainWindow(QMainWindow):
             dlg = WhitelistDialog(self.cfg, self)
             dlg.exec()
         except Exception as e:
-            QMessageBox.warning(self, "同音字白名单", f"打开失败：{e}")
+            QMessageBox.warning(self, tr("同音字白名单"), tr("打开失败：%s") % e)
 
     def _show_about(self):
         QMessageBox.about(
-            self, "关于 VT·语音输入法",
-            "VT·语音输入法（Voice Type）\n\n"
-            "手机/本机麦克风 → 语音识别 → 自动注入文字\n"
-            "模型：语音识别 大/小（可选）+ 语义指令 + 标点恢复\n"
-            "浮窗为主入口：双击话筒打开本窗口")
+            self, tr("关于 VT·语音输入法"),
+            tr("VT·语音输入法（Voice Type）\n\n"
+               "手机/本机麦克风 → 语音识别 → 自动注入文字\n"
+               "模型：语音识别 大/小（可选）+ 语义指令 + 标点恢复\n"
+               "浮窗为主入口：双击话筒打开本窗口"))
 
     # ---- 手机扫码安装（弹窗：二维码直接编码 OSS 直链，扫码即下载 APK，无中间页面）----
     def _show_phone_install(self):
         dlg = QDialog(self)
-        dlg.setWindowTitle("手机端安装")
+        dlg.setWindowTitle(tr("手机端安装"))
         dlg.setMinimumWidth(300)
         lay = QVBoxLayout(dlg)
 
@@ -338,7 +339,7 @@ class MainWindow(QMainWindow):
         qr_label.setStyleSheet("border:1px solid #ccc;")
         lay.addWidget(qr_label, 0, Qt.AlignHCenter)
 
-        tip = QLabel("扫码即可下载安装")
+        tip = QLabel(tr("扫码即可下载安装"))
         tip.setAlignment(Qt.AlignCenter)
         tip.setStyleSheet("color:#666;")
         lay.addWidget(tip)
@@ -369,7 +370,19 @@ class MainWindow(QMainWindow):
     # 手机「手机麦克风」扫码后自动连入并广播音频；手机连上后本窗口自动关闭回主界面。
     def _show_phone_connect(self):
         from .phone_connect_dialog import show_phone_connect
-        show_phone_connect(self.cfg, self.engine, self)
+        # 2026-12-31 用户要求：手机扫码配对成功后自动勾选主界面「手机」复选框
+        show_phone_connect(self.cfg, self.engine, self, on_paired=self._on_phone_paired)
+
+    def _on_phone_paired(self):
+        """手机扫码配对成功回调（UI 线程）：自动勾选「手机」复选框，音源切到手机。
+
+        mobile_chk.setChecked(True) 会经 toggled → save() 写入 input_source="phone"、
+        phone_via="phone" 并即时调 engine.set_input_source("phone")；已勾选时无副作用。
+        """
+        try:
+            self.form.mobile_chk.setChecked(True)
+        except Exception as e:
+            print(f"[phone] 配对后自动勾选「手机」失败: {e}", flush=True)
 
     def closeEvent(self, event):
         # 关闭主窗口 → 隐藏回浮窗（程序常驻，不退出）；退出走菜单「文件→退出」

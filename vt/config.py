@@ -141,6 +141,10 @@ class Config:
     # 实际写注册表由 vt/autostart.py 负责；启动时 main.py 调 repair() 自愈。
     autostart: bool = False
 
+    # 界面语言（2027-01-01 双语开关）：""=跟随系统，'zh'=中文，'en'=English。
+    # 设置页「其他设置」的「英文界面」复选框写入；启动时 i18n.apply_config(cfg) 生效。
+    ui_lang: str = ""
+
     # 保存到 JSON
     def save(self, path=None):
         path = path or paths.CONFIG_PATH

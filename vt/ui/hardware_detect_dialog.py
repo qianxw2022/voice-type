@@ -60,7 +60,7 @@ def _cpu_name():
                 r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
             return winreg.QueryValueEx(k, "ProcessorNameString")[0].strip()
     except Exception:
-        return platform.processor() or "未知 CPU"
+        return platform.processor() or tr("未知 CPU")
 
 
 def _disk_free_mb():
@@ -109,11 +109,11 @@ def detect_hardware():
 # ---------------------------------------------------------------- 建议
 # 模型开关 → (显示名, 内存开销MB, 说明)
 MODEL_OPTIONS = [
-    ("bilingual",        tr("中英混合识别"), 163, tr("双语模型，CPU 稍高；纯中文可用 zh-int8 更省")),
-    ("punct_enabled",    tr("标点恢复"),     285, tr("自动补逗号句号；285MB 大模型，低内存易不足")),
-    ("semantic_enabled", tr("语义指令"),      23, tr("语音指令识别（bge-small-zh）")),
-    ("enable_kws",       tr("语音唤醒"),       8, tr("KWS 唤醒词模型，体积小")),
-    ("voiceprint_enabled", tr("声纹识别"),    38, tr("说话人验证；需先注册声纹")),
+    ("bilingual",        "中英混合识别", 163, "双语模型，CPU 稍高；纯中文可用 zh-int8 更省"),
+    ("punct_enabled",    "标点恢复",     285, "自动补逗号句号；285MB 大模型，低内存易不足"),
+    ("semantic_enabled", "语义指令",      23, "语音指令识别（bge-small-zh）"),
+    ("enable_kws",       "语音唤醒",       8, "KWS 唤醒词模型，体积小"),
+    ("voiceprint_enabled", "声纹识别",    38, "说话人验证；需先注册声纹"),
 ]
 
 
@@ -210,15 +210,15 @@ class HardwareDetectDialog(QDialog):
             g.addWidget(val, row, 1)
 
         add(0, tr("CPU"), f"{hw['cpu_name']}")
-        add(1, tr("核心数"), f"{hw['cpu_cores']} 核")
+        add(1, tr("核心数"), tr("%d 核") % hw["cpu_cores"])
         mem = (f"{hw['mem_total_mb'] / 1024:.1f} GB"
-               f"（可用 {hw['mem_free_mb'] / 1024:.1f} GB）" if hw["mem_total_mb"]
-               else tr("未知"))
+               + tr("（可用 %s）") % (f"{hw['mem_free_mb'] / 1024:.1f} GB")
+               if hw["mem_total_mb"] else tr("未知"))
         add(2, tr("内存"), mem)
         disk = (f"{hw['disk_free_mb'] / 1024:.1f} GB" if hw["disk_free_mb"] >= 0
                 else tr("未知"))
-        add(3, tr("模型盘剩余"), f"{paths.MODELS_DIR}  剩余 {disk}")
-        add(4, tr("综合等级"), f"{hw['grade_name']}（评分 {hw['score']}）")
+        add(3, tr("模型盘剩余"), f"{paths.MODELS_DIR}  " + tr("剩余 %s") % disk)
+        add(4, tr("综合等级"), tr(hw["grade_name"]) + tr("（评分 %d）") % hw["score"])
         return box
 
     # ---- 模型适配卡 ----
@@ -241,11 +241,11 @@ class HardwareDetectDialog(QDialog):
         asr_model = tr("中英双语") if getattr(self.cfg, "bilingual", False) \
             else (getattr(self.cfg, "asr_model", "") or tr("中文默认"))
         self._add_model_row(g, 1, tr("基本识别（必需）"), True, True,
-                            "必需，不可关", f"{asr_model} · 模型")
+                            tr("必需，不可关"), f"{asr_model}" + tr(" · 模型"))
         for i, (field, name, mb, note) in enumerate(MODEL_OPTIONS, start=2):
             cur = bool(getattr(self.cfg, field, False))
             rec = bool(self._rec.get(field, False))
-            self._add_model_row(g, i, name, cur, rec, f"{mb} MB", note)
+            self._add_model_row(g, i, tr(name), cur, rec, f"{mb} MB", tr(note))
 
         return box
 

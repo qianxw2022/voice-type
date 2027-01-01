@@ -26,6 +26,8 @@ never leave your computer. It works offline, on a plane, behind a firewall.
 - **Cross-machine voice injection** — speak on one PC and have the text land in a remote
   machine's input box (great for RDP / remote desktop)
 - **Real-time subtitle preview** floating window
+- **Bilingual UI (Chinese / English)** — tick *English interface* in Settings → Other (follows the
+  Windows display language by default; restart to apply)
 
 ---
 
@@ -42,8 +44,15 @@ cloud, and no telemetry. This makes VoiceType a good fit for:
 
 ## ⬇️ Install
 
-1. Download the latest `VoiceType-Setup-*.exe` from **Releases**.
+1. Download the latest `vt-setup-*.exe` from **Releases**.
 2. Run it and follow the installer.
+
+> **Rust-kernel edition:** the prebuilt installer assets (`vt-setup-v*.exe`) are built from the
+> "REST half-refactor" project: the Python UI (PySide6) talks over local REST
+> (`127.0.0.1:17890`) to a native Rust kernel (`vt_kernel.exe`) that handles audio capture, ASR,
+> wake word, punctuation and text injection. The installer bundles all speech models (fully
+> offline after install). The source in this repository is the pure-Python implementation
+> (same UI and features, no Rust kernel required).
 
 > **Unsigned build note:** this build is currently **not code-signed**. Windows SmartScreen may show
 > *"Windows protected your PC"*. Click **More info → Run anyway** to proceed. (A code-signing

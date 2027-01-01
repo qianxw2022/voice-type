@@ -16,6 +16,14 @@ def main():
     paths.ensure_dirs()
     cfg = Config.load()
 
+    # 双语界面（2027-01-01）：按配置 ui_lang（""=跟随系统 / zh / en）设定语言，
+    # 必须在创建任何界面之前调用（i18n.tr 在控件构造时求值）。
+    try:
+        from vt import i18n as _i18n
+        _i18n.apply_config(cfg)
+    except Exception as _e:
+        print(f"[i18n] 应用界面语言失败: {_e}")
+
     # 诊断日志：把 print() 输出落盘到 logs/vt.log，便于排查运行期问题
     try:
         _logf = open(paths.log_path(), "a", encoding="utf-8")
@@ -202,6 +210,13 @@ def main():
         server.start()
         # 2026-12-31：「手机连接」窗口需订阅「手机已连上」回调自动收起二维码
         engine.phone_server = server
+        # 2027-01-01 修复：手机一连上（不论扫码窗口是否开着、是否自动重连）→
+        # 主界面自动勾选「手机」复选框（音源切到手机）。旧代码只在扫码窗口打开
+        # 期间收到「首帧音频」才触发，窗口一关/手机自动重连成功就永远不切音源。
+        try:
+            server.add_connected_listener(lambda: win.sig_phone_connected.emit())
+        except Exception as _e:
+            print(f"[phone] 订阅手机连接回调失败: {_e}", flush=True)
 
     # 8091 下载页（电脑端安装包 + 连接信息；手机 APK 统一走阿里云 OSS 直链，/vt-phone.apk 仅局域网备用）
     http_srv = None

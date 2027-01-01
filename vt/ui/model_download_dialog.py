@@ -41,7 +41,7 @@ class _DownloadWorker(QThread):
             )
             self.done.emit(True, "")
         except model_manager.Cancelled:
-            self.done.emit(False, "已取消下载")
+            self.done.emit(False, tr("已取消下载"))
         except Exception as e:
             self.done.emit(False, str(e))
 
@@ -69,11 +69,12 @@ class ModelDownloadDialog(QDialog):
 
         mb = model_manager.total_mb(self._specs)
         desc = QLabel(
-            "安装包只包含程序，大模型需要单独下载。<br>"
-            f"本次将下载以下 {len(self._specs)} 个模型（约 <b>{mb} MB</b>），"
-            "保存到程序目录的 <code>models/</code> 下，<br>"
-            "下载完成后启动不再需要联网。<br>"
-            "每个模型下方给出了<b>原始下载地址</b>，也可复制后用浏览器手动下载。"
+            tr("安装包只包含程序，大模型需要单独下载。<br>"
+               "本次将下载以下 %d 个模型（约 <b>%d MB</b>），"
+               "保存到程序目录的 <code>models/</code> 下，<br>"
+               "下载完成后启动不再需要联网。<br>"
+               "每个模型下方给出了<b>原始下载地址</b>，也可复制后用浏览器手动下载。")
+            % (len(self._specs), mb)
         )
         desc.setWordWrap(True)
         root.addWidget(desc)
@@ -87,15 +88,15 @@ class ModelDownloadDialog(QDialog):
             box.setFrameShape(QFrame.StyledPanel)
             vb = QVBoxLayout(box)
             vb.setContentsMargins(10, 8, 10, 8)
-            title = QLabel(f"{s.title}    约 {s.approx_mb} MB" +
-                           (f"    （{s.note}）" if s.note else ""))
+            title = QLabel(f"{tr(s.title)}" + tr("    约 %d MB") % s.approx_mb +
+                           (tr("    （%s）") % tr(s.note) if s.note else ""))
             title.setStyleSheet("font-weight:bold;")
             vb.addWidget(title)
             urlrow = QHBoxLayout()
             url_lab = QLabel(url)
             url_lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
             url_lab.setStyleSheet("color:#2874a6;")
-            url_lab.setToolTip("模型原始下载地址：可选中复制，也可复制到浏览器手动下载")
+            url_lab.setToolTip(tr("模型原始下载地址：可选中复制，也可复制到浏览器手动下载"))
             copy_btn = QPushButton(tr("复制地址"))
             copy_btn.setFixedWidth(80)
             copy_btn.clicked.connect(lambda _=False, u=url: QApplication.clipboard().setText(u))
@@ -105,7 +106,7 @@ class ModelDownloadDialog(QDialog):
             root.addWidget(box)
         root.addStretch(1)
 
-        self.status = QLabel(f"保存位置：{paths.MODELS_DIR}")
+        self.status = QLabel(tr("保存位置：%s") % paths.MODELS_DIR)
         self.status.setWordWrap(True)
         self.status.setStyleSheet("color:#666;")
         root.addWidget(self.status)
@@ -118,7 +119,7 @@ class ModelDownloadDialog(QDialog):
 
         btns = QHBoxLayout()
         btns.addStretch(1)
-        self.skip_btn = QPushButton(tr("跳过（降级运行）") if allow_skip else "退出")
+        self.skip_btn = QPushButton(tr("跳过（降级运行）") if allow_skip else tr("退出"))
         self.start_btn = QPushButton(tr("开始下载"))
         self.start_btn.setDefault(True)
         btns.addWidget(self.skip_btn)
@@ -133,8 +134,8 @@ class ModelDownloadDialog(QDialog):
         free = model_manager.free_space_mb(paths.MODELS_DIR)
         if free >= 0 and free < need:
             self.status.setText(
-                f"⚠ 磁盘剩余空间可能不足：需要约 {need} MB，剩余 {free} MB。\n"
-                f"保存位置：{paths.MODELS_DIR}")
+                tr("⚠ 磁盘剩余空间可能不足：需要约 %d MB，剩余 %d MB。\n保存位置：%s")
+                % (need, free, paths.MODELS_DIR))
             self.status.setStyleSheet("color:#c0392b;")
 
     # ------------------------------------------------------------ 交互
@@ -176,9 +177,9 @@ class ModelDownloadDialog(QDialog):
             return
         self.bar.setVisible(False)
         self.start_btn.setEnabled(True)
-        self.skip_btn.setText(tr("跳过（降级运行）") if self._allow_skip else "退出")
+        self.skip_btn.setText(tr("跳过（降级运行）") if self._allow_skip else tr("退出"))
         self.status.setText(tr("下载未完成"))
-        QMessageBox.warning(self, "下载失败", msg or "未知错误")
+        QMessageBox.warning(self, tr("下载失败"), msg or tr("未知错误"))
 
     def closeEvent(self, ev):
         if self._worker is not None and self._worker.isRunning():
@@ -201,13 +202,13 @@ def ensure_models(cfg, parent=None):
     base_url = model_manager.resolve_base_url(cfg)
     if not base_url:
         QMessageBox.critical(
-            parent, "缺少语音模型",
-            "当前配置需要的语音模型不存在，且未配置模型下载地址。\n\n"
-            f"请把模型手动放到：\n{paths.MODELS_DIR}\n\n"
-            "或配置模型服务器地址后重新启动（任选其一）：\n"
-            "  1. vt_config.json 里填 models_base_url\n"
-            f"  2. 在程序目录新建 models_url.txt，内容为服务器地址\n"
-            "  3. 设置环境变量 VT_MODELS_URL")
+            parent, tr("缺少语音模型"),
+            tr("当前配置需要的语音模型不存在，且未配置模型下载地址。\n\n"
+               "请把模型手动放到：\n%s\n\n"
+               "或配置模型服务器地址后重新启动（任选其一）：\n"
+               "  1. vt_config.json 里填 models_base_url\n"
+               "  2. 在程序目录新建 models_url.txt，内容为服务器地址\n"
+               "  3. 设置环境变量 VT_MODELS_URL") % paths.MODELS_DIR)
         return False
 
     # 预取模型清单：用于显示每个模型的原始下载地址（取不到则回退 key.zip）
@@ -225,9 +226,9 @@ def ensure_models(cfg, parent=None):
         still = [s for s in model_manager.missing_specs(cfg) if s.essential]
         if still:
             QMessageBox.critical(
-                parent, "模型仍不完整",
-                "语音识别模型仍然缺失，程序无法启动：\n" +
-                "\n".join(s.title for s in still))
+                parent, tr("模型仍不完整"),
+                tr("语音识别模型仍然缺失，程序无法启动：\n") +
+                "\n".join(tr(s.title) for s in still))
             return False
         return True
 
@@ -278,7 +279,7 @@ class ModelManageDialog(QDialog):
             vb = QVBoxLayout(box)
             vb.setContentsMargins(10, 6, 10, 6)
             state = tr("✓ 已安装") if present else tr("（未下载）")
-            cb = QCheckBox(f"{spec.title}   约 {spec.approx_mb} MB    {state}")
+            cb = QCheckBox(f"{tr(spec.title)}" + tr("    约 %d MB") % spec.approx_mb + f"    {state}")
             cb.setChecked(not present)
             cb.setEnabled(not present)
             self._checks[key] = cb
@@ -297,7 +298,7 @@ class ModelManageDialog(QDialog):
                 vb.addLayout(row)
             root.addWidget(box)
 
-        self.status = QLabel(f"{tr('保存位置')}：{paths.MODELS_DIR}")
+        self.status = QLabel(f"{tr('保存位置')}: {paths.MODELS_DIR}")
         self.status.setWordWrap(True)
         self.status.setStyleSheet("color:#666;")
         root.addWidget(self.status)

@@ -145,6 +145,11 @@ class VoiceEngine(QObject):
         # ASR 唤醒检测：空闲时用 ASR 识别 + 拼音匹配用户自定义唤醒词
         # （KWS 模型只对"我说"真实人声可靠，自定义词需走 ASR，见 wake_match）
         self._wake_stream = None
+        self._wake_utbuf = []           # 2027-01-01 诊断：空闲期唤醒音频缓冲（句子结束转储）
+        self._wake_ut_n = 0
+        self._wake_trail_s = 0.0        # 2027-01-01 修复：fresh 话语后的尾部静音喂流时长
+        self._wake_grace_until = 0.0    # 2027-01-01 修复：唤醒后宽限期截止时刻（此期间忽略停顿自动结束）
+        self._wake_grace_logged = False  # 宽限期忽略日志只打一次
         self._wake_words = list(cfg.wake_words)
         # 唤醒静音门控（2026-12-31）：防止背景音频（旁侧手机播放视频等）被
         # ASR 唤醒识别误触发。只有"≥WAKE_MIN_SILENCE_SECONDS 静音后紧跟的话语"
@@ -645,22 +650,54 @@ class VoiceEngine(QObject):
                 # 跳过推理：安静房间几乎全静音块 → 空闲 CPU 应骤降。
                 if self._is_silent_block(block):
                     self._on_wake_silence(block)
+                    # 2027-01-01 修复：fresh 话语后的尾部静音也喂给唤醒流。
+                    # 流式 ASR 唤醒模型有 ~1.15s 的 is_ready 门槛，短唤醒词（"我说"约0.5s）
+                    # 只喂语音块永远解不出文本；补尾部静音凑够门槛就能解出（实测 +0.77s）。
+                    if self._wake_utterance_fresh and self._wake_stream is not None:
+                        self._wake_trail_s += len(block) / float(self.cfg.sample_rate)
+                        if self._wake_trail_s <= 1.5:
+                            self._feed_wake_asr(block)
+                        else:
+                            self._wake_utterance_fresh = False
+                            self._reset_wake_stream()
                 else:
                     # 话语起始：从静音 → 有声音，标记新鲜度（是否紧跟足够静音）
                     if self._wake_was_silent:
-                        self._wake_utterance_fresh = self._wake_silence_ok
-                        self._wake_silence_ok = False
-                        self._wake_was_silent = False
-                        # 新话语从静音后开始：重置唤醒流，让本句独立分析
-                        self._reset_wake_stream()
+                        self._wake_on_speech_start()
                     self._wake_silence_s = 0.0
                     if self._kws:
                         self._kws.feed(block)
                     # ASR 唤醒检测（自定义唤醒词）：识别 + 拼音模糊匹配
                     self._feed_wake_asr(block)
+                    # 2027-01-01 诊断：累积空闲期唤醒音频，句子结束（静音）时转储分析
+                    try:
+                        self._wake_utbuf.append(block.copy())
+                    except Exception:
+                        pass
             self._drain_decode()
         # 退出前清空
         self._drain_decode()
+
+    def _wake_on_speech_start(self):
+        """worker 线程：静音→有声转折处调用，维护唤醒话语新鲜度。
+
+        2027-01-01 不敏感根因修复：旧逻辑每次"静音→有声"都把
+        _wake_utterance_fresh 重算为 _wake_silence_ok。用户说"我说"时
+        两字之间常有 <0.35s 的换气/停顿，第二字被当成"新话语起始"，
+        此时 silence_ok=False → fresh 被清成 False → KWS 随后检测到
+        '我说' 却因 fresh=False 被静音门控丢弃（日志实测 4 次检出只过 1 次）。
+        修复：只有"静音累计达标（≥WAKE_MIN_SILENCE_SECONDS）后的新话语"
+        才重算 fresh 并重置唤醒流；同一句话内的短停顿只保持原 fresh 状态，
+        不重置流、不清新鲜度。
+        """
+        self._wake_trail_s = 0.0
+        if self._wake_silence_ok:
+            self._wake_utterance_fresh = True
+            self._wake_silence_ok = False
+            # 新话语从足够静音后开始：重置唤醒流，让本句独立分析
+            self._reset_wake_stream()
+        self._wake_was_silent = False
+        print(f"[wake] 话语起始 fresh={self._wake_utterance_fresh}", flush=True)
 
     def _on_wake_silence(self, block):
         """worker 线程：空闲期检测到静音块，累积静音时长。
@@ -670,8 +707,26 @@ class VoiceEngine(QObject):
         """
         if block is None or block.size == 0:
             return
+        # 2027-01-01 诊断：句子结束（静音回来）→ 把本句唤醒音频转储为 wav
+        if self._wake_utbuf:
+            try:
+                import wave as _wave
+                buf = np.concatenate(self._wake_utbuf)
+                self._wake_utbuf = []
+                self._wake_ut_n += 1
+                p = f"D:\\VoiceType_Data\\logs\\wake_ut_{self._wake_ut_n}.wav"
+                with _wave.open(p, "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(self.cfg.sample_rate)
+                    wf.writeframes((np.clip(buf, -1, 1) * 32767).astype(np.int16).tobytes())
+                print(f"[wake] 转储唤醒音频 {p} ({len(buf)/self.cfg.sample_rate:.2f}s)", flush=True)
+            except Exception as e:
+                print(f"[wake] 转储失败: {e}", flush=True)
         self._wake_silence_s += len(block) / float(self.cfg.sample_rate)
         if self._wake_silence_s >= self.WAKE_MIN_SILENCE_SECONDS:
+            if not self._wake_silence_ok:
+                print(f"[wake] 静音累计达标 {self._wake_silence_s:.2f}s → 下一句可命中", flush=True)
             self._wake_silence_ok = True
         self._wake_was_silent = True
 
@@ -713,6 +768,9 @@ class VoiceEngine(QObject):
                 return
         if not txt:
             return
+        # 2027-01-01 诊断：打印唤醒 ASR 识别文本
+        if self._wake_utterance_fresh:
+            print(f"[wake] ASR 唤醒文本={txt!r}", flush=True)
         # 静音门控：非"紧跟静音的新鲜话语"绝不命中（背景音频防误触发）。
         if not self._wake_utterance_fresh:
             if len(txt) >= 20:
@@ -760,6 +818,8 @@ class VoiceEngine(QObject):
             try:
                 found = self._kws.decode_pending()
                 for kw in found:
+                    # 2027-01-01 诊断
+                    print(f"[wake] KWS 检测到={kw!r} fresh={self._wake_utterance_fresh}", flush=True)
                     # 静音门控：KWS 同样只认"紧跟静音的新鲜话语"（防背景音频误触发）
                     if not self._wake_utterance_fresh:
                         continue
@@ -779,6 +839,11 @@ class VoiceEngine(QObject):
     # 连续背景音频（手机视频等）无静音间隙 → 不满足 → 不误触发听写。
     # 0.35s：比断句(0.5s)略短，普通"停顿后开口说话"都能满足，又足以挡住连续噪声。
     WAKE_MIN_SILENCE_SECONDS = 0.35
+    # 唤醒后宽限期（2027-01-01）：唤醒词被唤醒流消费后，听写 ASR 从空白开始，
+    # 此时用户往往还在停顿。若立即端点检测（≈1.2s 静音）会自动结束→空注入，
+    # 用户感觉"没反应"。唤醒后至少等 WAKE_GRACE_SECONDS 秒才允许停顿自动结束，
+    # 给用户接着说内容的时间。
+    WAKE_GRACE_SECONDS = 3.0
     # 断句静音阈值：静音持续 ≥0.5s 且之后声音回来 → 视为中间停顿，插入空格。
     PAUSE_SPACE_SECONDS = 0.5
     # 尾字保护：停止前等待"在途尾部音频"入流的最大窗口（秒）。
@@ -859,6 +924,9 @@ class VoiceEngine(QObject):
         if self._get_state() == STATE_IDLE:
             print(f"[engine] 唤醒词命中: {kw!r} → 开始听写")
             self._start_listening()
+            # 2027-01-01：唤醒后设宽限期，期间忽略停顿自动结束（见 _on_auto_stop）
+            self._wake_grace_until = time.time() + self.WAKE_GRACE_SECONDS
+            self._wake_grace_logged = False
 
     def _on_live_inject(self, text):
         """听写过程中：把新增的文字实时注入目标应用（主线程）。
@@ -906,6 +974,13 @@ class VoiceEngine(QObject):
         """主线程：停顿自动结束听写。按住说话期间忽略（按住持续听写，松开才停）。"""
         if self._hold_listen:
             print("[engine] 按住说话中，忽略停顿自动结束（松开才停止）")
+            return
+        # 2027-01-01：唤醒后宽限期内忽略停顿自动结束——唤醒词被唤醒流消费后，
+        # 听写 ASR 从空白开始且用户可能还在停顿，立即端点检测会空结束。
+        if self._get_state() == STATE_LISTENING and time.time() < self._wake_grace_until:
+            if not self._wake_grace_logged:
+                print("[engine] 唤醒宽限期内，忽略停顿自动结束")
+                self._wake_grace_logged = True
             return
         self._stop_listening()
 
@@ -1159,6 +1234,8 @@ class VoiceEngine(QObject):
         self._wake_silence_ok = False
         self._wake_was_silent = True
         self._wake_utterance_fresh = False
+        self._wake_grace_until = 0.0   # 2027-01-01：结束听写清除唤醒宽限期
+        self._wake_grace_logged = False
         # 跨句空格：记录"本次结束时是否处于停顿"，供下一次听写开头补空格。
         # 触发条件：结束时已有 ≥0.5s 静音（端点自动结束/说完停顿后松手）。
         self._carry_space = bool(self._pending_pause) or (

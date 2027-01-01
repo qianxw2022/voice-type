@@ -105,14 +105,15 @@ class SpeakerVerifier:
                         vecs.append(np.asarray(emb, dtype=np.float32))
                 except Exception as e:
                     print(f"[speaker] 读取/提取失败 {f}: {e}")
+            from .i18n import tr
             if len(vecs) < MIN_SEGMENTS:
-                return False, f"有效片段不足 {MIN_SEGMENTS} 段（{len(vecs)} 段）"
+                return False, tr("有效片段不足 %d 段（%d 段）") % (MIN_SEGMENTS, len(vecs))
             owner = mean_normalize(vecs)
             if owner is None:
                 return False, "声纹均值归一化失败"
             self._save_owner(owner, len(vecs))
             print(f"[speaker] owner 声纹注册完成: {len(vecs)} 段均值 dim={len(owner)}")
-            return True, f"声纹注册成功（{len(vecs)} 段均值）"
+            return True, tr("声纹注册成功（%d 段均值）") % len(vecs)
 
     def is_registered(self):
         st = self._load_store()

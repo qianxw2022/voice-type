@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import Config
+from ..i18n import tr
 
 
 class SubtitleSettingsDialog(QDialog):
@@ -15,7 +16,7 @@ class SubtitleSettingsDialog(QDialog):
         super().__init__(parent)
         self.cfg = cfg
         self.engine = engine
-        self.setWindowTitle("字幕设置")
+        self.setWindowTitle(tr("字幕设置"))
         self.setMinimumWidth(380)
         # 深色主题（与主界面协调）
         self.setStyleSheet("""
@@ -44,16 +45,16 @@ class SubtitleSettingsDialog(QDialog):
             self.font_combo.setCurrentText(self.cfg.subtitle_font)
         else:
             self.font_combo.setCurrentText("Microsoft YaHei UI")
-        form.addRow("字体：", self.font_combo)
+        form.addRow(tr("字体："), self.font_combo)
 
         # 字号
         self.size_spin = QSpinBox()
         self.size_spin.setRange(8, 48)
         self.size_spin.setValue(self.cfg.subtitle_size)
-        form.addRow("字号：", self.size_spin)
+        form.addRow(tr("字号："), self.size_spin)
 
         # 加粗
-        self.bold_chk = QCheckBox("加粗")
+        self.bold_chk = QCheckBox(tr("加粗"))
         self.bold_chk.setChecked(self.cfg.subtitle_bold)
         form.addRow("", self.bold_chk)
 
@@ -64,12 +65,12 @@ class SubtitleSettingsDialog(QDialog):
         self.color_btn.clicked.connect(self._pick_color)
         color_row.addWidget(self.color_btn)
         color_row.addStretch(1)
-        form.addRow("颜色：", color_row)
+        form.addRow(tr("颜色："), color_row)
 
         lay.addLayout(form)
 
         # 预览
-        self.preview = QLabel("字幕预览：你好世界 123")
+        self.preview = QLabel(tr("字幕预览：你好世界 123"))
         self.preview.setObjectName("vp_preview")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setFixedHeight(46)
@@ -84,7 +85,7 @@ class SubtitleSettingsDialog(QDialog):
 
         # 按钮：设置改动即自动保存，故只保留「关闭」
         btn_row = QHBoxLayout()
-        close_btn = QPushButton("关闭")
+        close_btn = QPushButton(tr("关闭"))
         close_btn.clicked.connect(self.accept)
         btn_row.addStretch(1)
         btn_row.addWidget(close_btn)
@@ -102,7 +103,7 @@ class SubtitleSettingsDialog(QDialog):
             "border:1px solid #555; padding:4px 14px;")
 
     def _pick_color(self):
-        col = QColorDialog.getColor(QColor(self.cfg.subtitle_color), self, "选择字幕颜色")
+        col = QColorDialog.getColor(QColor(self.cfg.subtitle_color), self, tr("选择字幕颜色"))
         if col.isValid():
             self.cfg.subtitle_color = col.name()
             self._update_color_btn(self.cfg.subtitle_color)

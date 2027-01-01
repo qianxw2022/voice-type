@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from ..config import Config
 from .. import whitelist as wl
+from ..i18n import tr
 
 
 class WhitelistDialog(QDialog):
@@ -32,7 +33,7 @@ class WhitelistDialog(QDialog):
         super().__init__(parent)
         self.cfg = cfg
         self.mgr = wl.WHITELIST
-        self.setWindowTitle("同音字白名单")
+        self.setWindowTitle(tr("同音字白名单"))
         self.setMinimumSize(700, 480)
         self.setStyleSheet("""
             QDialog { background:#1e1e1e; }
@@ -59,10 +60,10 @@ class WhitelistDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.setSpacing(8)
 
-        tip = QLabel(
+        tip = QLabel(tr(
             "同音字是语音输入法的共性问题。把常写错的字加进白名单，"
             "识别出同音字时一律优先用这里的写法（长词优先，同长度后加入的优先）。\n"
-            "例：加了「重新」后，说出来的「冲薪 / 中芯」都会变成「重新」。")
+            "例：加了「重新」后，说出来的「冲薪 / 中芯」都会变成「重新」。"))
         tip.setWordWrap(True)
         tip.setStyleSheet("color:#c8c8c8; font-size:12px;")
         lay.addWidget(tip)
@@ -71,13 +72,13 @@ class WhitelistDialog(QDialog):
         add_row = QHBoxLayout()
         add_row.setSpacing(6)
         self.edit = QLineEdit()
-        self.edit.setPlaceholderText("输入一个或多个词，用逗号/斜杠/空格分隔，如：重新，麦克风 / 声纹")
+        self.edit.setPlaceholderText(tr("输入一个或多个词，用逗号/斜杠/空格分隔，如：重新，麦克风 / 声纹"))
         self.edit.returnPressed.connect(self._on_add)
-        add_btn = QPushButton("加入")
+        add_btn = QPushButton(tr("加入"))
         add_btn.setMinimumWidth(76)
         add_btn.clicked.connect(self._on_add)
-        paste_btn = QPushButton("粘贴剪贴板")
-        paste_btn.setToolTip("把剪贴板里的词（空格/逗号/换行分隔）一次加入")
+        paste_btn = QPushButton(tr("粘贴剪贴板"))
+        paste_btn.setToolTip(tr("把剪贴板里的词（空格/逗号/换行分隔）一次加入"))
         paste_btn.clicked.connect(self._on_paste)
         add_row.addWidget(self.edit, 1)
         add_row.addWidget(add_btn)
@@ -86,7 +87,7 @@ class WhitelistDialog(QDialog):
 
         # 词表
         self.table = QTableWidget(0, len(self.COLS))
-        self.table.setHorizontalHeaderLabels(self.COLS)
+        self.table.setHorizontalHeaderLabels([tr(c) for c in self.COLS])
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setSelectionMode(QTableWidget.ExtendedSelection)
@@ -102,19 +103,19 @@ class WhitelistDialog(QDialog):
         # 操作行
         act = QHBoxLayout()
         act.setSpacing(6)
-        self.count_lbl = QLabel("共 0 词")
+        self.count_lbl = QLabel(tr("共 0 词"))
         self.count_lbl.setStyleSheet("color:#c8c8c8;")
-        del_btn = QPushButton("删除所选")
+        del_btn = QPushButton(tr("删除所选"))
         del_btn.clicked.connect(self._on_delete)
-        clear_btn = QPushButton("全部清除")
+        clear_btn = QPushButton(tr("全部清除"))
         clear_btn.clicked.connect(self._on_clear)
-        imp_btn = QPushButton("批量导入…")
-        imp_btn.setToolTip("从 txt 文件导入：一行一个或多个词")
+        imp_btn = QPushButton(tr("批量导入…"))
+        imp_btn.setToolTip(tr("从 txt 文件导入：一行一个或多个词"))
         imp_btn.clicked.connect(self._on_import)
-        exp_btn = QPushButton("导出…")
-        exp_btn.setToolTip("导出成 txt 便于备份或编辑")
+        exp_btn = QPushButton(tr("导出…"))
+        exp_btn.setToolTip(tr("导出成 txt 便于备份或编辑"))
         exp_btn.clicked.connect(self._on_export)
-        close_btn = QPushButton("关闭")
+        close_btn = QPushButton(tr("关闭"))
         close_btn.clicked.connect(self.accept)
         act.addWidget(self.count_lbl)
         act.addStretch(1)
@@ -138,7 +139,7 @@ class WhitelistDialog(QDialog):
                 else:
                     it.setForeground(QColor("#b0b0b0"))
                 self.table.setItem(r, c, it)
-        self.count_lbl.setText(f"共 {len(words)} 词")
+        self.count_lbl.setText(tr("共 %d 词") % len(words))
 
     # ---- 操作 ----
     def _selected_words(self):
@@ -158,14 +159,14 @@ class WhitelistDialog(QDialog):
         # 一次可输入多个词，逗号/斜杠/空格/顿号/分号分隔 → 自动拆分加入
         words = wl.parse_words(raw)
         if not words:
-            self.count_lbl.setText("没有可加入的词（需是纯词，含标点的会被拆开或忽略）")
+            self.count_lbl.setText(tr("没有可加入的词（需是纯词，含标点的会被拆开或忽略）"))
             return
         n = self.mgr.add_many(words, "手动添加")
         self._after_change()
         if n:
-            self.count_lbl.setText(f"已加入 {n} 个新词，共 {len(self.mgr)} 词")
+            self.count_lbl.setText(tr("已加入 %d 个新词，共 %d 词") % (n, len(self.mgr)))
         else:
-            self.count_lbl.setText("这些词都已存在（或含标点被忽略），未新增")
+            self.count_lbl.setText(tr("这些词都已存在（或含标点被忽略），未新增"))
 
     def _on_paste(self):
         try:
@@ -174,55 +175,55 @@ class WhitelistDialog(QDialog):
         except Exception:
             text = self.edit.text()
         if not text:
-            self.count_lbl.setText("剪贴板里没有内容")
+            self.count_lbl.setText(tr("剪贴板里没有内容"))
             return
         n = self.mgr.add_many(wl.parse_words(text), "粘贴加入")
         self._after_change()
-        self.count_lbl.setText(f"粘贴加入 {n} 个新词"
-                               + ("" if n else "（其余已存在）")
-                               + f"，共 {len(self.mgr)} 词")
+        self.count_lbl.setText(tr("粘贴加入 %d 个新词") % n
+                               + ("" if n else tr("（其余已存在）"))
+                               + tr("，共 %d 词") % len(self.mgr))
 
     def _on_delete(self):
         words = self._selected_words()
         if not words:
-            self._hint("先在表格里选中要删的词")
+            self._hint(tr("先在表格里选中要删的词"))
             return
         for w in words:
             self.mgr.remove(w)
         self._after_change()
-        self._hint(f"已删除 {len(words)} 个词")
+        self._hint(tr("已删除 %d 个词") % len(words))
 
     def _on_clear(self):
         if not len(self.mgr):
             return
         ret = QMessageBox.question(
-            self, "同音字白名单",
-            f"确定清空全部 {len(self.mgr)} 个词？\n（词表文件仍在用户数据目录，可用记事本查看）",
+            self, tr("同音字白名单"),
+            tr("确定清空全部 %d 个词？\n（词表文件仍在用户数据目录，可用记事本查看）") % len(self.mgr),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if ret != QMessageBox.Yes:
             return
         self.mgr.clear()
         self._after_change()
-        self._hint("已清空")
+        self._hint(tr("已清空"))
 
     def _on_import(self):
         f, _ = QFileDialog.getOpenFileName(
-            self, "选择词表文件", "", "文本文件 (*.txt);;所有文件 (*)")
+            self, tr("选择词表文件"), "", tr("文本文件 (*.txt);;所有文件 (*)"))
         if not f:
             return
         try:
             with open(f, "r", encoding="utf-8", errors="ignore") as fh:
                 text = fh.read()
         except Exception as e:
-            self._hint(f"读取失败：{e}")
+            self._hint(tr("读取失败：%s") % e)
             return
         n = self.mgr.add_many(wl.parse_words(text), "批量导入")
         self._after_change()
-        self._hint(f"导入完成，新增 {n} 个词")
+        self._hint(tr("导入完成，新增 %d 个词") % n)
 
     def _on_export(self):
         f, _ = QFileDialog.getSaveFileName(
-            self, "导出词表", "vt_whitelist.txt", "文本文件 (*.txt)")
+            self, tr("导出词表"), "vt_whitelist.txt", tr("文本文件 (*.txt)"))
         if not f:
             return
         lines = []
@@ -233,9 +234,9 @@ class WhitelistDialog(QDialog):
             with open(f, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(lines) + "\n")
         except Exception as e:
-            self._hint(f"导出失败：{e}")
+            self._hint(tr("导出失败：%s") % e)
             return
-        self._hint(f"已导出 {len(lines)} 词 → {f}")
+        self._hint(tr("已导出 %d 词 → %s") % (len(lines), f))
 
     def _hint(self, text):
         """状态提示（不弹窗打断，避免打断连续操作）。"""

@@ -23,6 +23,7 @@ import urllib.request
 from PySide6.QtCore import QObject, Signal
 
 from . import paths
+from .i18n import tr
 from .version import APP_VERSION
 
 VERSION_URL = "https://voice-type-dist.oss-cn-shanghai.aliyuncs.com/version.json"
@@ -149,7 +150,7 @@ class Updater(QObject):
             except Exception as e:
                 last_err = e
                 print(f"[upd] _fetch_json: 源 {ver_url} 不可用（{e}），尝试下一源")
-        raise last_err if last_err else RuntimeError("无可用更新源")
+        raise last_err if last_err else RuntimeError(tr("无可用更新源"))
 
     def _check(self):
         has, latest, current = False, "", APP_VERSION
@@ -171,13 +172,13 @@ class Updater(QObject):
         from PySide6.QtWidgets import QMessageBox
 
         box = QMessageBox(parent)
-        box.setWindowTitle("发现新版本")
+        box.setWindowTitle(tr("发现新版本"))
         box.setText(
-            "发现新版本 v%s\n当前版本 v%s\n\n"
-            "是否立即升级？（自动下载安装，完成后自动重启）" % (latest, current)
+            tr("发现新版本 v%s\n当前版本 v%s\n\n"
+               "是否立即升级？（自动下载安装，完成后自动重启）") % (latest, current)
         )
-        btn_up = box.addButton("立即升级", QMessageBox.AcceptRole)
-        box.addButton("暂不升级", QMessageBox.RejectRole)
+        btn_up = box.addButton(tr("立即升级"), QMessageBox.AcceptRole)
+        box.addButton(tr("暂不升级"), QMessageBox.RejectRole)
         box.exec()
         if box.clickedButton() is btn_up:
             self.start_upgrade()
@@ -212,7 +213,7 @@ class Updater(QObject):
             self.force_result.emit(True, latest, current)
             self.start_upgrade()  # 下载 → 校验 → helper 静默安装 → 自动重启新 exe
         except Exception as e:
-            self.state_changed.emit("强制更新失败：%s" % e)
+            self.state_changed.emit(tr("强制更新失败：%s") % e)
             self.force_result.emit(False, "", APP_VERSION)
 
     def _upgrade(self):
@@ -222,17 +223,17 @@ class Updater(QObject):
             pc = j.get("pc", {})
             url = pc.get("file", "")
             if not url:
-                raise RuntimeError("version.json 缺少下载地址")
+                raise RuntimeError(tr("version.json 缺少下载地址"))
             if url.startswith("/"):
                 url = self._site + url
             sha = pc.get("sha256", "")
             dst = os.path.join(tempfile.gettempdir(), "vt_setup_new.exe")
-            self.state_changed.emit("正在下载新版本…")
+            self.state_changed.emit(tr("正在下载新版本…"))
             self._download(url, dst, sha)
-            self.state_changed.emit("下载完成，准备安装…")
+            self.state_changed.emit(tr("下载完成，准备安装…"))
             self._launch_helper(dst)
         except Exception as e:
-            self.state_changed.emit("升级失败：%s" % e)
+            self.state_changed.emit(tr("升级失败：%s") % e)
 
     def _download(self, url, dst, sha):
         print(f"[upd] _download 开始 url={url} dst={dst}")
@@ -257,7 +258,7 @@ class Updater(QObject):
                     os.remove(dst)
                 except OSError:
                     pass
-                raise RuntimeError("sha256 校验失败，已删除下载文件")
+                raise RuntimeError(tr("sha256 校验失败，已删除下载文件"))
 
     def _launch_helper(self, setup):
         # helper：主程序退出后静默安装并启动新 exe。
@@ -319,7 +320,7 @@ class Updater(QObject):
         # encoding=mbtcs 兼容中文路径（ascii 会在非 ASCII 用户目录抛异常导致升级失败）
         io.open(bat, "w", encoding="mbcs").write("\r\n".join(lines))
         subprocess.Popen(["cmd", "/c", bat], creationflags=subprocess.CREATE_NO_WINDOW)
-        self.state_changed.emit("正在退出并安装…")
+        self.state_changed.emit(tr("正在退出并安装…"))
         # 主程序立即退出（helper 3 秒后接管，此时文件锁已释放）
         sys.stdout.flush()
         sys.stderr.flush()
