@@ -1,10 +1,10 @@
 {
   "updated": "2027-01-01",
   "pc": {
-    "version": "v261001.23-cn(20270101_1358)",
-    "file": "/vt-setup-v261001.23-cn_20270101_1358.exe",
-    "url": "https://gitee.com/qianxw5395/voice-type/releases/download/v261001.23/vt-setup-v261001.23-cn_20270101_1358.exe",
-    "size": 70076634,
-    "sha256": "4ab68b12e5befdc00451af761b62e39ce0b1271e6aa345aee50955ba6f5a50d0"
+    "version": "v261001.24-cn(20270101_1412)",
+    "file": "/vt-setup-v261001.24-cn_20270101_1412.exe",
+    "url": "https://gitee.com/qianxw5395/voice-type/releases/download/v261001.24/vt-setup-v261001.24-cn_20270101_1412.exe",
+    "size": 70075466,
+    "sha256": "e5697aa8bfc63d59494e77f7451b57d00548f7c3faf52e5aef0a6e3e9e622162"
   }
 }
