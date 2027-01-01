@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import paths, qr, server
+from .. import i18n
 from ..config import Config
 from ..http_server import PHONE_APK_OSS_URL
 from ..version import APP_VERSION
@@ -44,6 +45,8 @@ class MainWindow(QMainWindow):
 
         # 可复用设置表单
         self.form = SettingsForm(self.cfg, self.engine)
+        # 勾选「英文界面」切换语言 → 立即重建界面（菜单/标题/表单），无需重启程序
+        self.form.language_changed.connect(self._on_language_changed)
         lay.addWidget(self.form, 1)
 
         # 最后一排按钮，两端对齐：退出 | 隐藏界面(右)
@@ -61,6 +64,32 @@ class MainWindow(QMainWindow):
         btn_row.addWidget(exit_btn)
         btn_row.addWidget(hide_btn)
         lay.addLayout(btn_row)
+
+    def _on_language_changed(self):
+        """界面语言已切换（SettingsForm.language_changed）：原地重建菜单/标题/表单。
+
+        2027-01-01：用户要求点「英文界面（English UI）」后界面立即刷新，不必重启程序。
+        - 先取走旧中央控件，再按新语言重建（_build_ui 内重新连接 language_changed）；
+        - 菜单栏清空后重建（_build_menu 里 QAction 文案按新语言求值）；
+        - 浮窗提示文本按新语言更新（右键菜单本身每次打开时按 tr() 取新文案）。
+        """
+        try:
+            i18n.apply_config(self.cfg)
+            self.setWindowTitle(tr("VT·语音输入法") + "  " + APP_VERSION)
+            self.menuBar().clear()
+            self._build_menu()
+            old = self.takeCentralWidget()
+            self._build_ui()
+            if old is not None:
+                old.deleteLater()
+            ov = getattr(self.engine, "overlay", None)
+            if ov is not None:
+                ov.setToolTip(
+                    tr("VT·语音输入法 · 已暂停（右键「暂停/启用」切换）")
+                    if getattr(ov, "_paused", False)
+                    else tr("VT·语音输入法 · 听写中可用"))
+        except Exception as e:
+            print(f"[i18n] 界面刷新失败: {e}", flush=True)
 
     def _on_force_update(self):
         """「强制更新」（文件菜单项）：强制检查→下载→安装→自动重启到最新版

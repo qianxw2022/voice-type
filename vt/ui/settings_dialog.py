@@ -2,7 +2,7 @@
 """语音设置对话框（「文件 → 设置」弹出，复用 SettingsForm，内容与主界面一致）。"""
 from PySide6.QtCore import QTimer, QByteArray
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QApplication,
+    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QApplication,
 )
 
 from ..config import Config
@@ -19,11 +19,24 @@ class VoiceSettingsDialog(QDialog):
         self.setWindowTitle(f"{tr('VT·语音输入法')}  {APP_VERSION}")
         self.setMinimumSize(460, 520)
         self._restore_geometry()
+        self._build_ui()
 
-        lay = QVBoxLayout(self)
+    def _build_ui(self):
+        """按当前语言构建界面（语言切换后由 _on_language_changed 调用重建）。"""
+        self.setWindowTitle(f"{tr('VT·语音输入法')}  {APP_VERSION}")
+        old = getattr(self, "_root", None)
+        if old is not None:
+            old.setParent(None)
+            old.deleteLater()
+        self._root = QWidget(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self._root)
+        lay = QVBoxLayout(self._root)
         lay.setSpacing(8)
 
-        self.form = SettingsForm(cfg, engine)
+        self.form = SettingsForm(self.cfg, self.engine)
+        self.form.language_changed.connect(self._on_language_changed)
         lay.addWidget(self.form, 1)
 
         # 最后一排按钮，右对齐：取消 | 退出 | 隐藏界面（设置改动即自动保存，无保存按钮）
@@ -41,6 +54,11 @@ class VoiceSettingsDialog(QDialog):
         btn_row.addWidget(exit_btn)
         btn_row.addWidget(hide_btn)
         lay.addLayout(btn_row)
+
+    def _on_language_changed(self):
+        """界面语言已切换：延迟重建本对话框（不销毁窗口本身，保持 exec 模态循环）。"""
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, self._build_ui)
 
     def _exit_app(self):
         """真实退出程序：先关掉本对话框，再退出应用（含强制兜底，见 MainWindow._exit_app）。"""

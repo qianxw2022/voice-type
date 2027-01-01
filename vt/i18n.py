@@ -6,7 +6,9 @@
      （"en"=English， "zh"=中文）；启动时 main.py 调 apply_config(cfg) 生效。
   2. 未设置（""=跟随系统）：Windows 主显示语言为英文 → 英文，否则中文。
 
-切换语言后，新打开的窗口立即用新语言；已创建的主界面/浮窗需重启程序重建。
+切换语言后：主界面立即重建刷新（MainWindow._on_language_changed），新开窗口即用新语言；
+浮窗右键菜单在下次打开时取新文案。tr2(zh, en) 用于双语标签（如「其他设置（Other Settings）」
+「英文界面（English UI）」），让英文用户在满屏中文时也能找到语言切换入口。
 """
 import ctypes
 
@@ -191,6 +193,8 @@ EN = {
     "英文界面": "English interface",
     "勾选=英文界面，取消=中文界面（切换后重启程序生效）":
         "Checked = English UI, unchecked = Chinese UI (restart the program to apply)",
+    "勾选=英文界面，取消=中文界面（切换后界面立即刷新）":
+        "Checked = English UI, unchecked = Chinese UI (the interface refreshes immediately)",
     "界面语言": "Interface language",
     "界面语言已切换，重启程序后生效。": "Interface language changed. Restart the program to apply.",
     " 秒": " s",
@@ -686,3 +690,13 @@ def tr(text):
     if language() == "en":
         return EN.get(text, text)
     return text
+
+
+def tr2(zh, en):
+    """双语标签：中文界面「中文（English）」，英文界面「English（中文）」。
+
+    用于「其他设置」「英文界面」等关键入口：满屏中文时英文用户也能一眼看懂并切到英文。
+    """
+    if language() == "en":
+        return f"{en}（{zh}）"
+    return f"{zh}（{en}）"

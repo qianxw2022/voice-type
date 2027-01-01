@@ -10,7 +10,7 @@
 2026-12-29：ESP32 无线麦硬件尚未定型，按产品决策从主界面移除 ESP32 声音来源
 （勾选框 + 文件菜单「ESP32连接设置」）；后端 esp32.py/engine 逻辑保留，硬件定型后可恢复。
 """
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout,
     QGroupBox, QCheckBox, QComboBox,
@@ -22,10 +22,13 @@ from PySide6.QtWidgets import (
 from .. import paths
 from .. import i18n
 from ..config import Config
-from ..i18n import tr
+from ..i18n import tr, tr2
 
 
 class SettingsForm(QWidget):
+    # 2027-01-01：勾选「英文界面」切换语言后发出（延迟到 save() 返回后再发，便于宿主重建界面）
+    language_changed = Signal()
+
     def __init__(self, cfg: Config, engine, parent=None):
         super().__init__(parent)
         self.cfg = cfg
@@ -156,7 +159,9 @@ class SettingsForm(QWidget):
         lay.addWidget(key_box)
 
         # 其他：听写结束自动回车（从「快捷键与唤醒」移入）
-        other_box = QGroupBox(tr("其他设置"))
+        # 2027-01-01：分组标题与「英文界面」用双语标签（中文界面「其他设置（Other Settings）」
+        # 「英文界面（English UI）」），英文用户在满屏中文时也能找到语言切换入口。
+        other_box = QGroupBox(tr2("其他设置", "Other Settings"))
         other_form = QFormLayout(other_box)
         self.inject_enter = QCheckBox(tr("听写结束自动回车"))
         self.live_out = QCheckBox(tr("流式输出"))
@@ -167,9 +172,9 @@ class SettingsForm(QWidget):
             "勾选后电脑开机登录 Windows 自动启动本程序（写入当前用户启动项，"
             "不需要管理员权限）。\n取消勾选即移除启动项。"))
         # 双语界面开关（2027-01-01）：勾选=English，取消=中文；写入 cfg.ui_lang，
-        # 切换后 i18n.set_language 立即生效，重启程序后全部界面按新语言重建。
-        self.lang_chk = QCheckBox(tr("英文界面"))
-        self.lang_chk.setToolTip(tr("勾选=英文界面，取消=中文界面（切换后重启程序生效）"))
+        # 切换后 i18n.set_language 立即生效并发出 language_changed → 主界面立即重建刷新。
+        self.lang_chk = QCheckBox(tr2("英文界面", "English UI"))
+        self.lang_chk.setToolTip(tr("勾选=英文界面，取消=中文界面（切换后界面立即刷新）"))
         other_form.addRow("", self.lang_chk)
         other_form.addRow("", self.autostart_chk)
         other_form.addRow("", self.live_out)
@@ -336,17 +341,15 @@ class SettingsForm(QWidget):
         except Exception:
             c.tail_silence_seconds = 3.0
         c.save()
-        # 双语界面（2027-01-01）：切换「英文界面」复选框 → 立即设定语言（新开窗口即新语言），
-        # 已创建的主界面/浮窗在重启程序后按新语言重建，故提示重启。
+        # 双语界面（2027-01-01）：切换「英文界面」复选框 → 立即设定语言并通知宿主重建界面
+        # （MainWindow 收到 language_changed 后重建表单/菜单/标题，无需重启程序）。
+        # 信号用 singleShot(0) 延迟到本次 save() 返回后再发：避免在 save() 执行中途销毁自身。
+        _lang_changed = False
         if c.ui_lang != (old.get("ui_lang") or ""):
             _prev_lang = i18n.language()
             i18n.set_language(c.ui_lang)
             if i18n.language() != _prev_lang:
-                try:
-                    QMessageBox.information(
-                        self, tr("界面语言"), tr("界面语言已切换，重启程序后生效。"))
-                except Exception:
-                    pass
+                _lang_changed = True
         # 开机启动（2026-12-21）：勾选状态变化 → 立即写/删 HKCU Run 启动项。
         # 写失败时回滚勾选框与配置并弹窗，保证 勾选框 = 配置 = 注册表 三者一致。
         if c.autostart != old.get("autostart"):
@@ -380,6 +383,9 @@ class SettingsForm(QWidget):
         # 导致所有即时生效副作用（唤醒词/输入源/字幕/白名单）从不执行——
         # 勾选「字幕」后 apply_subtitle 永不调用，字幕浮窗从不显示。
         # 正确语义：无实际变化（信号重复触发）→ 不做副作用。
+        if _lang_changed:
+            # 界面语言切换：延迟到 save() 返回后通知宿主重建界面（立即刷新，无需重启）
+            QTimer.singleShot(0, self.language_changed.emit)
         if asdict(c) == old:
             return
         # 唤醒词即时生效：同步模型 keywords.txt + 重建 KWS spotter（用户自行设定）
