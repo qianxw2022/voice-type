@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""voice_type 电脑端自动升级（2026-11-09；2026-11-12 升级源从 1044290.cn 切到阿里云 OSS）。
+"""voice_type 电脑端自动升级（2026-11-09；2027-01-01 升级源改回 1044290.cn，安装包走 Gitee 免费发行版）。
 
 机制：
-  启动 5 秒后静默检查 https://voice-type-dist.oss-cn-shanghai.aliyuncs.com/version.json，比较 pc.version 与本机 APP_VERSION，
+  启动 5 秒后静默检查 https://1044290.cn/version.json（config.update_base_url 可覆盖），比较 pc.version 与本机 APP_VERSION，
   发现新版 → 弹窗（立即升级 / 暂不升级）。
   立即升级 → 下载 setup（带进度）→ sha256 校验 → 生成 bat helper → 主程序退出 →
   helper 等 3 秒（主程序退出、文件锁释放）→ Inno 静默安装 /VERYSILENT → 启动新 exe → 自删。
@@ -26,14 +26,42 @@ from . import paths
 from .i18n import tr
 from .version import APP_VERSION
 
-VERSION_URL = "https://voice-type-dist.oss-cn-shanghai.aliyuncs.com/version.json"
-SITE = "https://voice-type-dist.oss-cn-shanghai.aliyuncs.com"
+# 2027-01-01：默认升级源改为 Gitee 仓库 raw/main/version.json（主）+ 1044290.cn（备）。
+# 旧的阿里云 OSS version.json 从未上传（404），导致新装机器「强制更新」报没有新版本/取不到版本信息。
+# 安装包本体不在站点/仓库里：version.json 的 pc.url（或按版本号推导）指向 Gitee 发行版附件（免费，无 OSS 流量费）。
+VERSION_URL = "https://1044290.cn/version.json"
+SITE = "https://1044290.cn"
+GITEE_RELEASE_BASE = "https://gitee.com/qianxw5395/voice-type/releases/download"
+# 主源：Gitee 仓库 main 分支的 version.json（国内直连快、稳定；1044290.cn 经 Cloudflare 经常握手超时）
+GITEE_VERSION_URL = "https://gitee.com/qianxw5395/voice-type/raw/main/version.json"
+GITEE_VERSION_SITE = "https://gitee.com/qianxw5395/voice-type/raw/main"
+
+
+def resolve_download_url(pc, ver="", site=""):
+    """把 version.json 的 pc 段解析成安装包完整下载 URL。
+
+    1. pc["url"] 或 pc["file"] 是绝对 http(s) 地址 → 直接用；
+    2. file 是相对路径 → 按版本号推导 Gitee 发行版附件：
+       v261001.24-cn(20270101_xxxx) → {GITEE_RELEASE_BASE}/v261001.24/<file>
+       （1044290.cn 站点不托管 exe，公网下载走 Gitee 免费附件）；
+    3. 推导不出 → site + file（局域网/自建站点场景）。
+    """
+    url = str(pc.get("url") or "").strip() or str(pc.get("file") or "").strip()
+    if not url:
+        return ""
+    if url.startswith(("http://", "https://")):
+        return url
+    m = re.match(r"^(v\d{6}\.\d+)", str(ver or "").strip())
+    if m:
+        return f"{GITEE_RELEASE_BASE}/{m.group(1)}/{url.lstrip('/')}"
+    return (site.rstrip("/") + "/" + url.lstrip("/")) if site else url
 
 
 def resolve_update_sources(cfg=None):
-    """返回候选更新源列表 [(version_json_url, site_base), ...]，**内网优先，公网 OSS 兜底**。
+    """返回候选更新源列表 [(version_json_url, site_base), ...]，**内网优先，Gitee 主源，官网兜底**。
 
-    顺序：环境变量 VT_UPDATE_URL/VT_UPDATE_SITE → config.update_base_url → 公网 OSS。
+    顺序：环境变量 VT_UPDATE_URL/VT_UPDATE_SITE → config.update_base_url →
+    Gitee 仓库 raw/main/version.json（主源，国内稳定）→ 1044290.cn（备用）。
     自动更新/强制更新时逐源尝试：内网站点通就下载，不通（局域网断/异地不可达）
     自动落到公网 OSS。这样新机器装好后，无论局域网是否通畅都能升级到最新版。
     """
@@ -51,6 +79,7 @@ def resolve_update_sources(cfg=None):
     if base:
         base = base.rstrip("/")
         sources.append((base + "/version.json", base))
+    sources.append((GITEE_VERSION_URL, GITEE_VERSION_SITE))
     sources.append((VERSION_URL, SITE))
     # 去重保序（同一 URL 只留一个）
     seen, uniq = set(), []
@@ -133,7 +162,7 @@ class Updater(QObject):
         threading.Thread(target=self._check, daemon=True).start()
 
     def _fetch_json(self):
-        """逐候选源拉取 version.json：内网优先，失败自动落到公网 OSS。
+        """逐候选源拉取 version.json：内网优先，失败自动落到 1044290.cn。
 
         成功后把 self._ver_url/self._site 更新为成功源，后续 _upgrade 下载
         安装包时用同一源（避免 version.json 来自内网、安装包却去 OSS 的错配）。
@@ -221,11 +250,9 @@ class Updater(QObject):
             print(f"[upd] _upgrade 开始, ver_url={self._ver_url} site={self._site}")
             j = self._fetch_json()
             pc = j.get("pc", {})
-            url = pc.get("file", "")
+            url = resolve_download_url(pc, str(pc.get("version", "")), self._site)
             if not url:
                 raise RuntimeError(tr("version.json 缺少下载地址"))
-            if url.startswith("/"):
-                url = self._site + url
             sha = pc.get("sha256", "")
             dst = os.path.join(tempfile.gettempdir(), "vt_setup_new.exe")
             self.state_changed.emit(tr("正在下载新版本…"))
@@ -237,6 +264,7 @@ class Updater(QObject):
 
     def _download(self, url, dst, sha):
         print(f"[upd] _download 开始 url={url} dst={dst}")
+        # 下载地址可能是 Gitee 发行版附件（302 → foruda CDN），urllib 默认跟随重定向
         req = urllib.request.Request(url, headers={"User-Agent": "vt-updater"})
         with urllib.request.urlopen(req, timeout=30) as r:
             total = int(r.headers.get("Content-Length") or 0)

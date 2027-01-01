@@ -18,8 +18,9 @@ from .server import get_lan_ip
 # 所以 _default_setup() 永远返回 None，页面会退化成「未构建」提示。
 # 这里改为：本地找不到时去线上 version.json 取最新下载地址，
 # 让扫码打开本页的手机/新电脑仍能下到与站点一致的版本。
-_ONLINE_VER_URL = "https://voice-type-dist.oss-cn-shanghai.aliyuncs.com/version.json"
-_ONLINE_SITE = "https://voice-type-dist.oss-cn-shanghai.aliyuncs.com/"
+# 2027-01-01：官网源改为 1044290.cn（旧 OSS version.json 从未上传，404）；安装包走 Gitee 附件
+_ONLINE_VER_URL = "https://1044290.cn/version.json"
+_ONLINE_SITE = "https://1044290.cn/"
 _ONLINE_TTL = 300          # 缓存 5 秒*60，避免每次请求都联网
 _online_cache = {"ts": 0.0, "url": None, "ver": None}
 
@@ -41,17 +42,17 @@ def _online_setup_info(cfg=None):
     if _online_cache["url"] and now - _online_cache["ts"] < _ONLINE_TTL:
         return _online_cache["url"], _online_cache["ver"]
     try:
-        from .updater import resolve_update_source
+        from .updater import resolve_update_source, resolve_download_url
         ver_url, site = resolve_update_source(cfg)
         import json
         import urllib.request
         req = urllib.request.Request(ver_url, headers={"Cache-Control": "no-cache"})
         with urllib.request.urlopen(req, timeout=5) as r:
             j = json.load(r)
-        f = (j.get("pc") or {}).get("file") or ""
-        ver = (j.get("pc") or {}).get("version") or ""
-        if site and f:
-            url = (site.rstrip("/") + f) if f.startswith("/") else f
+        pc = j.get("pc") or {}
+        ver = pc.get("version") or ""
+        url = resolve_download_url(pc, ver, site)
+        if url:
             _online_cache.update(ts=now, url=url, ver=ver)
             return _online_cache["url"], _online_cache["ver"]
     except Exception:
