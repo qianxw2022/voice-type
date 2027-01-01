@@ -185,9 +185,15 @@ def is_present(spec):
     return True
 
 
-def missing_specs(cfg):
-    """返回当前配置下缺失（或损坏）的模型列表。"""
+def required_missing(cfg):
+    """当前配置需要、但本地缺失（或损坏）的全部模型（不忽略 models_skipped）。"""
     return [s for s in required_specs(cfg) if not is_present(s)]
+
+
+def missing_specs(cfg):
+    """返回当前配置下缺失（或损坏）的模型列表（排除用户已选「暂不下载」的）。"""
+    skipped = set(getattr(cfg, "models_skipped", None) or [])
+    return [s for s in required_specs(cfg) if s.key not in skipped and not is_present(s)]
 
 
 def total_mb(specs):

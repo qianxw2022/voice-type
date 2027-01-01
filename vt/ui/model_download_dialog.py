@@ -56,6 +56,7 @@ class ModelDownloadDialog(QDialog):
         self._downloading = False
         # 模型清单（用于显示每个模型的原始下载地址）；取不到则回退 key.zip
         self._entries = (manifest or {}).get("models") or {}
+        self._checks = {}   # key -> QCheckBox（语音识别模型必需且不可取消）
 
         self.setWindowTitle(tr("首次使用 · 下载语音模型"))
         self.setModal(True)
@@ -70,8 +71,9 @@ class ModelDownloadDialog(QDialog):
         mb = model_manager.total_mb(self._specs)
         desc = QLabel(
             tr("安装包只包含程序，大模型需要单独下载。<br>"
-               "本次将下载以下 %d 个模型（约 <b>%d MB</b>），"
-               "保存到程序目录的 <code>models/</code> 下，<br>"
+               "请勾选要现在下载的模型（语音识别模型为必需），取消勾选的模型之后可在"
+               "「文件 → 模型下载」中再下；<br>"
+               "全部 %d 个模型约 <b>%d MB</b>，保存到程序目录的 <code>models/</code> 下，<br>"
                "下载完成后启动不再需要联网。<br>"
                "每个模型下方给出了<b>原始下载地址</b>，也可复制后用浏览器手动下载。")
             % (len(self._specs), mb)
@@ -79,7 +81,7 @@ class ModelDownloadDialog(QDialog):
         desc.setWordWrap(True)
         root.addWidget(desc)
 
-        # 每个模型一张卡片：标题 + 原始下载地址（可选中/复制）
+        # 每个模型一张卡片：勾选框（必需模型锁定勾选）+ 原始下载地址（可选中/复制）
         base = base_url.rstrip("/")
         for s in self._specs:
             entry = self._entries.get(s.key) or {}
@@ -88,10 +90,15 @@ class ModelDownloadDialog(QDialog):
             box.setFrameShape(QFrame.StyledPanel)
             vb = QVBoxLayout(box)
             vb.setContentsMargins(10, 8, 10, 8)
-            title = QLabel(f"{tr(s.title)}" + tr("    约 %d MB") % s.approx_mb +
-                           (tr("    （%s）") % tr(s.note) if s.note else ""))
-            title.setStyleSheet("font-weight:bold;")
-            vb.addWidget(title)
+            cb = QCheckBox(f"{tr(s.title)}" + tr("    约 %d MB") % s.approx_mb +
+                           (tr("    （%s）") % tr(s.note) if s.note else "") +
+                           (tr("（必需）") if s.essential else ""))
+            cb.setChecked(True)
+            if s.essential:
+                cb.setEnabled(False)
+            cb.setStyleSheet("font-weight:bold;")
+            self._checks[s.key] = cb
+            vb.addWidget(cb)
             urlrow = QHBoxLayout()
             url_lab = QLabel(url)
             url_lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -139,8 +146,16 @@ class ModelDownloadDialog(QDialog):
             self.status.setStyleSheet("color:#c0392b;")
 
     # ------------------------------------------------------------ 交互
+    def selected_specs(self):
+        """当前勾选的模型列表（必需模型始终勾选）。"""
+        return [s for s in self._specs if self._checks[s.key].isChecked()]
+
     def _start(self):
         if self._downloading:
+            return
+        sel = self.selected_specs()
+        if not sel:
+            QMessageBox.information(self, tr("下载语音模型"), tr("请至少勾选一个模型"))
             return
         self._downloading = True
         self.start_btn.setEnabled(False)
@@ -150,7 +165,7 @@ class ModelDownloadDialog(QDialog):
         self.status.setStyleSheet("color:#666;")
         self.status.setText(tr("正在连接模型服务器…"))
 
-        self._worker = _DownloadWorker(self._specs, self._base_url, self)
+        self._worker = _DownloadWorker(sel, self._base_url, self)
         self._worker.progress.connect(self._on_progress)
         self._worker.done.connect(self._on_done)
         self._worker.start()
@@ -188,19 +203,47 @@ class ModelDownloadDialog(QDialog):
         super().closeEvent(ev)
 
 
+def download_models_interactive(specs, cfg, parent=None, allow_skip=False):
+    """弹出下载对话框（带清单与原始地址），全部下载成功返回 True。"""
+    base_url = model_manager.resolve_base_url(cfg)
+    if not base_url:
+        QMessageBox.warning(parent, tr("缺少模型"),
+                            tr("未配置模型下载地址（models_url.txt / models_base_url）。"))
+        return False
+    manifest = None
+    try:
+        manifest = model_manager.fetch_manifest(base_url)
+    except Exception:
+        manifest = None
+    dlg = ModelDownloadDialog(specs, base_url, parent, allow_skip=allow_skip, manifest=manifest)
+    return dlg.exec() == QDialog.Accepted
+
+
 def ensure_models(cfg, parent=None):
-    """确保当前配置需要的模型都在。返回 False 表示无法继续启动。"""
+    """确保当前配置需要的模型都在（只强制语音识别模型；其余可选，可暂不下载）。
+
+    按需下载（2027-01-01）：首次启动默认提示下载全部必需模型，但标点/语义/唤醒等
+    可选模型可取消勾选先跳过（记入 cfg.models_skipped，不再重复提示），之后可在
+    「文件 → 模型下载」或启用相关功能时再下载。返回 False 表示无法继续启动。
+    """
     try:
         model_manager.cleanup_partials()
     except Exception:
         pass
 
-    missing = model_manager.missing_specs(cfg)
-    if not missing:
+    req_missing = model_manager.required_missing(cfg)
+    if not req_missing:
         return True
+    essential_missing = [s for s in req_missing if s.essential]
+    skipped = set(getattr(cfg, "models_skipped", None) or [])
+    ask = [s for s in req_missing if s.essential or s.key not in skipped]
+    if not ask:
+        return True   # 只剩已选「暂不下载」的可选模型缺失 → 降级运行
 
     base_url = model_manager.resolve_base_url(cfg)
     if not base_url:
+        if not essential_missing:
+            return True   # 仅可选模型缺失且无下载地址 → 降级运行
         QMessageBox.critical(
             parent, tr("缺少语音模型"),
             tr("当前配置需要的语音模型不存在，且未配置模型下载地址。\n\n"
@@ -218,12 +261,19 @@ def ensure_models(cfg, parent=None):
     except Exception:
         manifest = None
 
-    essential_missing = [s for s in missing if s.essential]
-    dlg = ModelDownloadDialog(missing, base_url, parent,
+    dlg = ModelDownloadDialog(ask, base_url, parent,
                               allow_skip=not essential_missing,
                               manifest=manifest)
     if dlg.exec() == QDialog.Accepted:
-        still = [s for s in model_manager.missing_specs(cfg) if s.essential]
+        chosen = dlg.selected_specs()
+        chosen_keys = {s.key for s in chosen}
+        # 未勾选的可选模型记为「暂不下载」，下次启动不再提示
+        cfg.models_skipped = sorted((skipped | {s.key for s in ask if not s.essential}) - chosen_keys)
+        try:
+            cfg.save()
+        except Exception:
+            pass
+        still = [s for s in model_manager.required_specs(cfg) if s.essential and not model_manager.is_present(s)]
         if still:
             QMessageBox.critical(
                 parent, tr("模型仍不完整"),
@@ -232,8 +282,15 @@ def ensure_models(cfg, parent=None):
             return False
         return True
 
-    # 用户取消/关闭：ASR 缺失则无法运行；仅可选模型缺失则降级继续
-    return not essential_missing
+    # 用户取消/关闭：ASR 缺失则无法运行；仅可选模型缺失则记跳过并降级继续
+    if essential_missing:
+        return False
+    cfg.models_skipped = sorted(skipped | {s.key for s in ask})
+    try:
+        cfg.save()
+    except Exception:
+        pass
+    return True
 
 
 class ModelManageDialog(QDialog):
@@ -385,6 +442,14 @@ class ModelManageDialog(QDialog):
                 p = model_manager.is_present(model_manager.REGISTRY[k])
                 cb.setChecked(not p)
                 cb.setEnabled(not p)
+            # 按需下载：已下载的模型从「暂不下载」列表移除
+            try:
+                skipped = set(getattr(self._cfg, "models_skipped", None) or [])
+                skipped -= {k for k in self._checks if model_manager.is_present(model_manager.REGISTRY[k])}
+                self._cfg.models_skipped = sorted(skipped)
+                self._cfg.save()
+            except Exception:
+                pass
             QMessageBox.information(self, tr("模型下载"), tr("所选模型已下载完成。"))
         else:
             self.status.setText(tr("下载未完成"))

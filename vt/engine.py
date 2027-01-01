@@ -261,20 +261,26 @@ class VoiceEngine(QObject):
                 self._mic = audio.MicCapture(self.cfg, self._on_audio_cb)
             # input_source=="phone"：本机不采集，只有网络 WS 喂 audio_q
             if self.cfg.enable_kws:
-                self._kws = kws.WakeWordKws(self.cfg)
-                self._kws.start()
-                # 启动时按配置同步词表（默认"我说"→ 词表只含配置词，设定即生效）
                 try:
-                    self._kws.set_keywords(self.cfg.wake_words)
+                    self._kws = kws.WakeWordKws(self.cfg)
+                    self._kws.start()
                 except Exception as e:
-                    print(f"[engine] KWS 词表同步失败: {e}")
-                # ASR 唤醒流：空闲时用 ASR 识别 + 拼音匹配自定义唤醒词
-                # （KWS 对非"我说"词真实人声不可靠，ASR 识别任意中文词）
-                try:
-                    with self._asr.lock:
-                        self._wake_stream = self._asr.recognizer.create_stream()
-                except Exception as e:
-                    print(f"[engine] ASR 唤醒流创建失败: {e}")
+                    # 按需下载：KWS 模型未下载（缺失）时不阻断启动，仅关闭唤醒词
+                    print(f"[engine] KWS 模型不可用，唤醒词已关闭（可在「文件 → 模型下载」下载）: {e}")
+                    self._kws = None
+                if self._kws is not None:
+                    # 启动时按配置同步词表（默认"我说"→ 词表只含配置词，设定即生效）
+                    try:
+                        self._kws.set_keywords(self.cfg.wake_words)
+                    except Exception as e:
+                        print(f"[engine] KWS 词表同步失败: {e}")
+                    # ASR 唤醒流：空闲时用 ASR 识别 + 拼音匹配自定义唤醒词
+                    # （KWS 对非"我说"词真实人声不可靠，ASR 识别任意中文词）
+                    try:
+                        with self._asr.lock:
+                            self._wake_stream = self._asr.recognizer.create_stream()
+                    except Exception as e:
+                        print(f"[engine] ASR 唤醒流创建失败: {e}")
             self._worker = threading.Thread(target=self._audio_loop, name="vt-worker", daemon=True)
             self._worker.start()
             if self._mic:

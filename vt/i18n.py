@@ -122,6 +122,29 @@ EN = {
         "About to download %d model(s) (approx. <b>%d MB</b>) into <code>models/</code> of the program folder.<br>"
         "After downloading, startup no longer needs network access.<br>"
         "Each model shows its <b>original download URL</b>; you can also copy it and download with a browser.",
+    "安装包只包含程序，大模型需要单独下载。<br>"
+    "请勾选要现在下载的模型（语音识别模型为必需），取消勾选的模型之后可在"
+    "「文件 → 模型下载」中再下；<br>"
+    "全部 %d 个模型约 <b>%d MB</b>，保存到程序目录的 <code>models/</code> 下，<br>"
+    "下载完成后启动不再需要联网。<br>"
+    "每个模型下方给出了<b>原始下载地址</b>，也可复制后用浏览器手动下载。":
+        "The installer contains only the program; large models are downloaded separately.<br>"
+        "Tick the models to download now (the speech-recognition model is required); unticked ones can be "
+        "downloaded later from File → Model Download.<br>"
+        "All %d model(s) total approx. <b>%d MB</b>, saved to <code>models/</code> of the program folder.<br>"
+        "After downloading, startup no longer needs network access.<br>"
+        "Each model shows its <b>original download URL</b>; you can also copy it and download with a browser.",
+    "（必需）": " (required)",
+    "下载语音模型": "Download speech models",
+    "请至少勾选一个模型": "Please tick at least one model",
+    "缺少模型": "Models missing",
+    "未配置模型下载地址（models_url.txt / models_base_url）。":
+        "No model download URL configured (models_url.txt / models_base_url).",
+    "下载模型": "Download models",
+    "以下已启用的功能需要下载模型：\n%s\n\n约 %d MB，是否现在从模型服务器下载？":
+        "The following enabled features need models downloaded:\n%s\n\nApprox. %d MB. Download from the model server now?",
+    "已暂不下载；相关功能需在「文件 → 模型下载」中下载模型后生效。":
+        "Skipped for now; the related features take effect after downloading models from File → Model Download.",
     "    约 %d MB": "    ~%d MB",
     "    （%s）": "    (%s)",
     "保存位置：%s": "Save location: %s",

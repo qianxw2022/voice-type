@@ -417,6 +417,49 @@ class SettingsForm(QWidget):
             ok, msg = self.engine.set_asr_model(c.asr_model, c.asr_accurate)
             if not ok:
                 QMessageBox.warning(self, tr("模型切换失败"), msg)
+        # 按需下载（2027-01-01）：本次新启用的功能/切换的模型若本地缺失，提示立即下载
+        try:
+            self._ensure_feature_models(c, old)
+        except Exception as _e:
+            print(f"[settings] 模型检查失败: {_e}")
+
+    def _ensure_feature_models(self, c, old):
+        """设置变更后：新启用功能/切换的模型缺失时询问是否立即下载；不下载则记入跳过。"""
+        from types import SimpleNamespace
+        from .. import model_manager
+        from .model_download_dialog import download_models_interactive
+        try:
+            old_keys = {s.key for s in model_manager.required_specs(SimpleNamespace(**old))}
+        except Exception:
+            old_keys = set()
+        new_req = model_manager.required_specs(c)
+        skipped = set(getattr(c, "models_skipped", None) or [])
+        need = [s for s in new_req
+                if not model_manager.is_present(s)
+                and (s.key not in old_keys or s.key not in skipped)]
+        if not need:
+            return
+        names = "\n".join("  · " + tr(s.title) for s in need)
+        total = sum(s.approx_mb for s in need)
+        ret = QMessageBox.question(
+            self, tr("下载模型"),
+            tr("以下已启用的功能需要下载模型：\n%s\n\n约 %d MB，是否现在从模型服务器下载？")
+            % (names, total),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if ret == QMessageBox.Yes and download_models_interactive(need, c, self, allow_skip=True):
+            c.models_skipped = sorted(skipped - {s.key for s in need})
+            c.save()
+            try:
+                self.engine.set_asr_model(c.asr_model, c.asr_accurate)
+            except Exception:
+                pass
+        else:
+            c.models_skipped = sorted(skipped | {s.key for s in need})
+            c.save()
+            if ret == QMessageBox.No:
+                QMessageBox.information(
+                    self, tr("下载模型"),
+                    tr("已暂不下载；相关功能需在「文件 → 模型下载」中下载模型后生效。"))
 
     def _open_whitelist(self):
         """打开同音字白名单管理窗口（加入/删除/导入/导出，改动即时生效）。"""

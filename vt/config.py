@@ -126,6 +126,8 @@ class Config:
 
     # 轻量安装包：模型服务器地址（首次使用下载大模型用；留空则读环境变量 VT_MODELS_URL）
     models_base_url: str = ""
+    # 按需下载（2027-01-01）：用户在首次下载/设置里选择「暂不下载」的可选模型目录名（避免重复提示）
+    models_skipped: list = field(default_factory=list)
 
     # 更新源 base（开发阶段内网自用）：留空则用公网 OSS（保留技术流程，为以后推广准备）。
     # 内网部署设为 http://<内网站点IP>:80（如 http://192.168.0.105:80），
