@@ -11,9 +11,12 @@
     "version": 1,
     "models": {
       "<目录名>": {"file": "<目录名>.zip", "size": 123, "sha256": "...",
-                   "title": "...", "checks": ["tokens.txt", "encoder*.onnx", ...]}
+                   "title": "...", "checks": ["tokens.txt", "encoder*.onnx", ...],
+                   "chunks": [{"file": "<目录名>.zip.001", "size": 83886080, "sha256": "..."}, ...]}
     }
   }
+  可选字段 chunks：分卷下载（如 Gitee 发行版附件单文件上限 100MB），逐卷校验后按序
+  拼接成原 zip 再做整体 sha256 校验；无 chunks 时按旧逻辑下载 <base>/<file>。
 """
 import hashlib
 import json
@@ -194,6 +197,18 @@ def manifest_url(base_url):
     return f"{base_url.rstrip('/')}/{MANIFEST_NAME}"
 
 
+def entry_link(base_url, entry):
+    """模型手动下载地址：整包为直链；分卷时返回发行版页面地址（可逐个下载分卷）。"""
+    base = (base_url or "").rstrip("/")
+    entry = entry or {}
+    if entry.get("chunks"):
+        if "/releases/download/" in base:
+            return base.replace("/releases/download/", "/releases/tag/")
+        return manifest_url(base)
+    fname = entry.get("file") or ""
+    return f"{base}/{fname}" if fname else ""
+
+
 def fetch_manifest(base_url, timeout=20):
     url = manifest_url(base_url)
     req = Request(url, headers={"User-Agent": "voice_type/1.0"})
@@ -360,15 +375,57 @@ def download_and_install(specs, base_url, on_progress=None, cancel=None):
         if cancel is not None and cancel.is_set():
             raise Cancelled()
         fname = entry.get("file") or f"{spec.key}.zip"
-        url = f"{base_url}/{fname}"
         size = int(entry.get("size") or 0)
         zip_path = _dl_dir() / fname
+        chunks = entry.get("chunks") or []
+        if len(chunks) == 1 and not chunks[0].get("url") and chunks[0].get("file") in (None, fname):
+            chunks = []  # 单卷等价于整包直链
 
         def _report(n, _base=base_done, _label=spec.title):
             if on_progress:
                 on_progress(_base + n, total, tr(_label))
 
-        _download_file(url, zip_path, size, on_bytes=_report, cancel=cancel)
+        if chunks:
+            # 分卷下载（如 Gitee 发行版附件单文件上限 100MB）：逐卷下载+校验，再按序拼接成原 zip
+            cdone = 0
+            for idx, c in enumerate(chunks, 1):
+                if cancel is not None and cancel.is_set():
+                    raise Cancelled()
+                cfile = c.get("file") or f"{fname}.{idx:03d}"
+                curl = c.get("url") or f"{base_url}/{cfile}"
+                csize = int(c.get("size") or 0)
+                cpath = _dl_dir() / cfile
+                clabel = tr(spec.title) + tr("（分卷 %d/%d）") % (idx, len(chunks))
+
+                def _creport(n, _base=base_done + cdone, _label=clabel):
+                    if on_progress:
+                        on_progress(_base + n, total, tr(_label))
+
+                _download_file(curl, cpath, csize, on_bytes=_creport, cancel=cancel)
+                cwant = (c.get("sha256") or "").lower()
+                if cwant:
+                    if sha256_file(cpath) != cwant:
+                        cpath.unlink(missing_ok=True)
+                        raise RuntimeError(tr("%s 校验失败（分卷 %d sha256 不匹配），请重试")
+                                           % (tr(spec.title), idx))
+                cdone += csize
+            if on_progress:
+                on_progress(base_done + cdone, total, tr(spec.title) + tr("（合并中）"))
+            assembling = _dl_dir() / (fname + ".join")
+            with open(assembling, "wb") as out_f:
+                for idx, c in enumerate(chunks, 1):
+                    cfile = c.get("file") or f"{fname}.{idx:03d}"
+                    with open(_dl_dir() / cfile, "rb") as in_f:
+                        shutil.copyfileobj(in_f, out_f, _CHUNK)
+            os.replace(assembling, zip_path)
+            for idx, c in enumerate(chunks, 1):
+                cfile = c.get("file") or f"{fname}.{idx:03d}"
+                cpath = _dl_dir() / cfile
+                if cpath != zip_path:
+                    cpath.unlink(missing_ok=True)
+        else:
+            url = f"{base_url}/{fname}"
+            _download_file(url, zip_path, size, on_bytes=_report, cancel=cancel)
 
         want = (entry.get("sha256") or "").lower()
         if want:

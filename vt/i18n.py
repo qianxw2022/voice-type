@@ -584,6 +584,9 @@ EN = {
     "未配置模型服务器地址（models_base_url）": "No model server URL configured (models_base_url)",
     "模型服务器清单里没有：%s": "Not found in model server manifest: %s",
     "%s 校验失败（sha256 不匹配），请重试": "%s verification failed (sha256 mismatch), please retry",
+    "（分卷 %d/%d）": " (part %d/%d)",
+    "（合并中）": " (assembling)",
+    "%s 校验失败（分卷 %d sha256 不匹配），请重试": "%s verification failed (part %d sha256 mismatch), please retry",
     "    约 %d MB": "    ~%d MB",
 
     # ---- ESP32 设置 ----

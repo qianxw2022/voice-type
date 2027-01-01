@@ -82,8 +82,8 @@ class ModelDownloadDialog(QDialog):
         # 每个模型一张卡片：标题 + 原始下载地址（可选中/复制）
         base = base_url.rstrip("/")
         for s in self._specs:
-            fname = self._entries.get(s.key, {}).get("file") or f"{s.key}.zip"
-            url = f"{base}/{fname}"
+            entry = self._entries.get(s.key) or {}
+            url = model_manager.entry_link(base, entry) or f"{base}/{s.key}.zip"
             box = QFrame()
             box.setFrameShape(QFrame.StyledPanel)
             vb = QVBoxLayout(box)
@@ -272,8 +272,10 @@ class ModelManageDialog(QDialog):
         base = (self._base_url or "").rstrip("/")
         for key, spec in model_manager.REGISTRY.items():
             present = model_manager.is_present(spec)
-            fname = self._entries.get(key, {}).get("file") or f"{key}.zip"
-            url = f"{base}/{fname}" if base else ""
+            entry = self._entries.get(key) or {}
+            url = model_manager.entry_link(base, entry) if base else ""
+            if base and not url:
+                url = f"{base}/{key}.zip"
             box = QFrame()
             box.setFrameShape(QFrame.StyledPanel)
             vb = QVBoxLayout(box)
